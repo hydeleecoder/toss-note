@@ -111,7 +111,7 @@
           <!-- Continuous Play All Button -->
           <button id="continuousPlayBtn" type="button" onclick="startContinuousPlay()"
             class="px-3 py-2 rounded-xl text-xs font-semibold border border-blue-500/40 bg-blue-600/15 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors flex items-center gap-1.5 touch-manipulation"
-            title="전체 연속재생 (영어/한국어 3세트)">
+            title="전체 연속재생">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
               <polygon points="5 3 19 12 5 21 5 3"/>
             </svg>
@@ -471,12 +471,19 @@
         </p>
       </div>
 
-      <!-- Continuous Play Option: Read Korean Checkbox (Default: Unchecked / English Only) -->
-      <label for="cpReadKoreanCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3.5 py-2.5 mb-4 cursor-pointer select-none touch-manipulation">
-        <span class="text-xs font-medium text-zinc-200">한국어 뜻도 함께 읽기</span>
-        <input id="cpReadKoreanCheckbox" type="checkbox" onchange="toggleContinuousReadKorean(this.checked)"
-          class="w-4 h-4 rounded accent-blue-500 cursor-pointer" />
-      </label>
+      <!-- Continuous Play Options: Read Korean & Shuffle Checkboxes -->
+      <div class="grid grid-cols-2 gap-2 mb-4">
+        <label for="cpReadKoreanCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+          <span class="text-xs font-medium text-zinc-200">한국어 함께 읽기</span>
+          <input id="cpReadKoreanCheckbox" type="checkbox" onchange="toggleContinuousReadKorean(this.checked)"
+            class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
+        </label>
+        <label for="cpShuffleCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+          <span class="text-xs font-medium text-zinc-200">셔플 (랜덤 순서)</span>
+          <input id="cpShuffleCheckbox" type="checkbox" onchange="toggleContinuousShuffle(this.checked)"
+            class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
+        </label>
+      </div>
 
       <!-- Playback Controls -->
       <div class="flex items-center gap-2 mb-3">
@@ -601,15 +608,6 @@
       SETTINGS: 'ts_note_settings_v1'
     };
 
-    if (typeof window.startAppAfterCloudReady === 'function') {
-      window.startAppAfterCloudReady();
-    }
-  </script>
-
-  <script>
-    // =========================================================================
-    // 1. Constants & Initial State
-    // =========================================================================
     const CATEGORIES = ['전체', '만능표현', 'Part 2', 'Part 3', 'Part 4', 'Part 5'];
     const EDIT_CATEGORIES = ['만능표현', 'Part 2', 'Part 3', 'Part 4', 'Part 5'];
 
@@ -659,7 +657,8 @@
       speed: 1.0,
       fontSize: 'md', // 'sm' | 'md' | 'lg'
       geminiApiKey: '',
-      cpReadKorean: false // Default: English only during continuous playback
+      cpReadKorean: false, // Default: English only during continuous playback
+      cpShuffle: false     // Default: Sequential order during continuous playback
     };
 
     let sentences = [];
@@ -706,7 +705,7 @@
       }
     }
 
-    // Continuous playback state (English 1x + Korean 1x = 1 set, 3 sets per sentence)
+    // Continuous playback state (3 sets per sentence)
     const continuousState = {
       active: false,
       paused: false,
@@ -1137,8 +1136,17 @@
     }
 
     // =========================================================================
-    // 3.5. Continuous Playback Engine (EN 1x + KO 1x = 1 Set, 3 Sets/Sentence)
+    // 3.5. Continuous Playback Engine (3 Sets/Sentence, Shuffle & Korean Options)
     // =========================================================================
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
     function waitIfPaused(runId) {
       if (!continuousState.paused || continuousState.runId !== runId) {
         return Promise.resolve();
@@ -1328,11 +1336,15 @@
       const engEl = document.getElementById('cpEnglishText');
       const korEl = document.getElementById('cpKoreanText');
       const readKoreanCheckbox = document.getElementById('cpReadKoreanCheckbox');
+      const shuffleCheckbox = document.getElementById('cpShuffleCheckbox');
       const pauseBtnText = document.getElementById('cpPauseResumeText');
       const pauseBtnIcon = document.getElementById('cpPauseResumeIcon');
 
       if (readKoreanCheckbox) {
         readKoreanCheckbox.checked = Boolean(settings.cpReadKorean);
+      }
+      if (shuffleCheckbox) {
+        shuffleCheckbox.checked = Boolean(settings.cpShuffle);
       }
 
       if (continuousState.paused) {
@@ -1342,7 +1354,7 @@
         pauseBtnIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 translate-x-[1px]" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
       } else {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse';
-        title.textContent = '연속재생 중입니다';
+        title.textContent = settings.cpShuffle ? '셔플 연속재생 중입니다' : '연속재생 중입니다';
         pauseBtnText.textContent = '일시정지';
         pauseBtnIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
       }
@@ -1410,6 +1422,30 @@
       showToast(settings.cpReadKorean ? '연속재생 시 한국어 뜻도 함께 읽습니다.' : '연속재생 시 영어 문장만 읽습니다.');
     }
 
+    function toggleContinuousShuffle(checked) {
+      settings.cpShuffle = Boolean(checked);
+      saveSettings();
+
+      if (continuousState.active && continuousState.queue.length > 0) {
+        const currentItem = continuousState.queue[continuousState.index];
+        const baseList = getFilteredSentences();
+
+        if (settings.cpShuffle) {
+          const others = baseList.filter(item => item.id !== currentItem?.id);
+          const shuffledOthers = shuffleArray(others);
+          continuousState.queue = currentItem ? [currentItem, ...shuffledOthers] : shuffledOthers;
+          continuousState.index = 0;
+        } else {
+          continuousState.queue = [...baseList];
+          const idx = currentItem ? baseList.findIndex(item => item.id === currentItem.id) : 0;
+          continuousState.index = idx >= 0 ? idx : 0;
+        }
+        updateContinuousModalUI();
+      }
+
+      showToast(settings.cpShuffle ? '셔플(랜덤 순서) 재생이 켜졌습니다.' : '기본 순서대로 재생합니다.');
+    }
+
     function startContinuousPlay() {
       const list = getFilteredSentences();
       if (list.length === 0) {
@@ -1427,7 +1463,7 @@
       continuousState.active = true;
       continuousState.paused = false;
       continuousState.runId += 1;
-      continuousState.queue = [...list];
+      continuousState.queue = settings.cpShuffle ? shuffleArray(list) : [...list];
       continuousState.index = 0;
       continuousState.setNum = 1;
       continuousState.currentLang = 'en';
@@ -1790,7 +1826,7 @@
                         class="p-1.5 rounded-lg text-zinc-600 hover:text-red-400 hover:bg-zinc-900 transition-colors touch-manipulation"
                         aria-label="삭제" title="삭제">
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                          <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c0 0 2 1 2 2v2"/>
                         </svg>
                       </button>
                     </div>
