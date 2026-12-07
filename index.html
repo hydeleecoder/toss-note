@@ -715,7 +715,9 @@
       setNum: 1,
       totalSets: 3,
       currentLang: 'en', // 'en' | 'ko'
-      resumeResolvers: []
+      resumeResolvers: [],
+      onPauseActiveSpeech: null,
+      onResumeActiveAudio: null
     };
 
     // AI Grammar check state
@@ -1186,21 +1188,53 @@
 
         let settled = false;
         let watchdogTimer = null;
+        let pausedByUser = false;
+
         const finish = () => {
           if (!settled) {
             settled = true;
             if (watchdogTimer) clearTimeout(watchdogTimer);
             if (currentPlayAbort === finish) currentPlayAbort = null;
+            if (continuousState.onPauseActiveSpeech === pauseSpeech) {
+              continuousState.onPauseActiveSpeech = null;
+            }
             activeUtterance = null;
             resolve();
           }
         };
 
+        const pauseSpeech = () => {
+          if (settled) return;
+          pausedByUser = true;
+          if (watchdogTimer) {
+            clearTimeout(watchdogTimer);
+            watchdogTimer = null;
+          }
+          try {
+            window.speechSynthesis.cancel();
+          } catch (e) {}
+          activeUtterance = null;
+
+          waitIfPaused(runId).then(() => {
+            if (settled || continuousState.runId !== runId || !continuousState.active) {
+              finish();
+              return;
+            }
+            pausedByUser = false;
+            startSpeaking();
+          });
+        };
+
         currentPlayAbort = finish;
+        continuousState.onPauseActiveSpeech = pauseSpeech;
 
         const startSpeaking = () => {
           if (settled || continuousState.runId !== runId || !continuousState.active) {
             finish();
+            return;
+          }
+          if (continuousState.paused) {
+            pauseSpeech();
             return;
           }
 
@@ -1220,16 +1254,18 @@
             if (usVoice) utterance.voice = usVoice;
           }
 
-          utterance.onend = finish;
-          utterance.onerror = finish;
+          utterance.onend = () => {
+            if (pausedByUser || continuousState.paused) return;
+            finish();
+          };
+          utterance.onerror = () => {
+            if (pausedByUser || continuousState.paused) return;
+            finish();
+          };
 
           const estimatedMs = Math.max(5000, Math.min(25000, text.length * 260));
           const checkWatchdog = () => {
-            if (settled) return;
-            if (continuousState.paused) {
-              watchdogTimer = setTimeout(checkWatchdog, 500);
-              return;
-            }
+            if (settled || pausedByUser || continuousState.paused) return;
             if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
               finish();
             } else {
@@ -1289,14 +1325,44 @@
             audio.onended = null;
             audio.onerror = null;
             if (currentPlayAbort === abortDone) currentPlayAbort = null;
+            if (continuousState.onResumeActiveAudio === resumeAudio) {
+              continuousState.onResumeActiveAudio = null;
+            }
             if (currentAudio === audio) currentAudio = null;
             resolve();
           };
           const abortDone = () => done(false);
+          const resumeAudio = () => {
+            if (settled) return;
+            if (audio.ended) {
+              done(false);
+              return;
+            }
+            const p = audio.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch(() => {
+                try {
+                  audio.currentTime = 0;
+                  const retry = audio.play();
+                  if (retry && typeof retry.catch === 'function') {
+                    retry.catch(() => done(true));
+                  }
+                } catch (e) {
+                  done(true);
+                }
+              });
+            }
+          };
+
           currentPlayAbort = abortDone;
+          continuousState.onResumeActiveAudio = resumeAudio;
 
           audio.onended = () => done(false);
           audio.onerror = () => done(true);
+
+          if (continuousState.paused) {
+            return;
+          }
 
           const playPromise = audio.play();
           if (playPromise && typeof playPromise.catch === 'function') {
@@ -1481,20 +1547,20 @@
         if (currentAudio && !currentAudio.paused) {
           currentAudio.pause();
         }
-        if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
-          window.speechSynthesis.pause();
+        if (typeof continuousState.onPauseActiveSpeech === 'function') {
+          continuousState.onPauseActiveSpeech();
         }
         updateContinuousModalUI();
       } else {
         continuousState.paused = false;
-        if (currentAudio && currentAudio.paused) {
-          currentAudio.play().catch(() => {});
-        }
-        if ('speechSynthesis' in window && window.speechSynthesis.paused) {
-          window.speechSynthesis.resume();
-        }
         const resolvers = continuousState.resumeResolvers.splice(0);
         resolvers.forEach(fn => fn());
+
+        if (typeof continuousState.onResumeActiveAudio === 'function') {
+          continuousState.onResumeActiveAudio();
+        } else if (currentAudio && currentAudio.paused && !currentAudio.ended) {
+          currentAudio.play().catch(() => {});
+        }
         updateContinuousModalUI();
       }
     }
@@ -1524,6 +1590,8 @@
       continuousState.active = false;
       continuousState.paused = false;
       continuousState.runId += 1;
+      continuousState.onPauseActiveSpeech = null;
+      continuousState.onResumeActiveAudio = null;
       const resolvers = continuousState.resumeResolvers.splice(0);
       resolvers.forEach(fn => fn());
 
