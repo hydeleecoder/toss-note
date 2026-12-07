@@ -1406,44 +1406,6 @@
       showToast(settings.cpReadKorean ? '연속재생 시 한국어 뜻도 함께 읽습니다.' : '연속재생 시 영어 문장만 읽습니다.');
     }
 
-        for (let setIdx = 1; setIdx <= continuousState.totalSets; setIdx++) {
-          if (!continuousState.active || continuousState.runId !== runId) return;
-          continuousState.setNum = setIdx;
-
-          // 1. Read English once
-          continuousState.currentLang = 'en';
-          updateContinuousModalUI();
-          await playUtteranceAsync(item.english, 'en', runId);
-          if (!continuousState.active || continuousState.runId !== runId) return;
-
-          await sleepInterruptible(400, runId);
-          if (!continuousState.active || continuousState.runId !== runId) return;
-          await waitIfPaused(runId);
-          if (!continuousState.active || continuousState.runId !== runId) return;
-
-          // 2. Read Korean once
-          if (hasKorean) {
-            continuousState.currentLang = 'ko';
-            updateContinuousModalUI();
-            await playUtteranceAsync(item.korean, 'ko', runId);
-            if (!continuousState.active || continuousState.runId !== runId) return;
-
-            await sleepInterruptible(600, runId);
-            if (!continuousState.active || continuousState.runId !== runId) return;
-            await waitIfPaused(runId);
-            if (!continuousState.active || continuousState.runId !== runId) return;
-          }
-        }
-
-        continuousState.index += 1;
-      }
-
-      if (continuousState.active && continuousState.runId === runId) {
-        stopContinuousPlay(false);
-        showToast('전체 연속재생이 완료되었습니다.');
-      }
-    }
-
     function startContinuousPlay() {
       const list = getFilteredSentences();
       if (list.length === 0) {
