@@ -456,14 +456,21 @@
       </div>
 
       <!-- Currently Playing Sentence Preview -->
-      <div class="bg-black border border-zinc-800/90 rounded-2xl p-4 mb-5 min-h-[120px] flex flex-col justify-center">
-        <p id="cpEnglishText" class="text-white text-base sm:text-[17px] font-medium leading-relaxed break-words">
+      <div class="bg-black border border-zinc-800/90 rounded-2xl p-4 mb-4 min-h-[120px] flex flex-col justify-center">
+        <p id="cpEnglishText" class="text-white text-base sm:text-[17px] font-bold leading-relaxed break-words">
           -
         </p>
         <p id="cpKoreanText" class="text-zinc-400 text-xs sm:text-[13px] leading-normal mt-2 break-keep">
           -
         </p>
       </div>
+
+      <!-- Continuous Play Option: Read Korean Checkbox (Default: Unchecked / English Only) -->
+      <label for="cpReadKoreanCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3.5 py-2.5 mb-4 cursor-pointer select-none touch-manipulation">
+        <span class="text-xs font-medium text-zinc-200">한국어 뜻도 함께 읽기</span>
+        <input id="cpReadKoreanCheckbox" type="checkbox" onchange="toggleContinuousReadKorean(this.checked)"
+          class="w-4 h-4 rounded accent-blue-500 cursor-pointer" />
+      </label>
 
       <!-- Playback Controls -->
       <div class="flex items-center gap-2 mb-3">
@@ -645,7 +652,8 @@
       voice: 'Zephyr',
       speed: 1.0,
       fontSize: 'md', // 'sm' | 'md' | 'lg'
-      geminiApiKey: ''
+      geminiApiKey: '',
+      cpReadKorean: false // Default: English only during continuous playback
     };
 
     let sentences = [];
@@ -1312,8 +1320,13 @@
       const langBadge = document.getElementById('cpLangBadge');
       const engEl = document.getElementById('cpEnglishText');
       const korEl = document.getElementById('cpKoreanText');
+      const readKoreanCheckbox = document.getElementById('cpReadKoreanCheckbox');
       const pauseBtnText = document.getElementById('cpPauseResumeText');
       const pauseBtnIcon = document.getElementById('cpPauseResumeIcon');
+
+      if (readKoreanCheckbox) {
+        readKoreanCheckbox.checked = Boolean(settings.cpReadKorean);
+      }
 
       if (continuousState.paused) {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
@@ -1344,10 +1357,54 @@
         playingSentenceId = item.id;
         renderSentences();
 
-        // Pre-fetch Korean TTS in the background while English plays so Set 1~3 flow seamlessly
-        if (settings.ttsEngine === 'gemini' && hasKorean) {
+        // Pre-fetch Korean TTS only when Korean reading is enabled
+        if (settings.ttsEngine === 'gemini' && settings.cpReadKorean && hasKorean) {
           fetchGeminiTTS(item.korean, settings.voice, 'ko').catch(() => {});
         }
+
+        for (let setIdx = 1; setIdx <= continuousState.totalSets; setIdx++) {
+          if (!continuousState.active || continuousState.runId !== runId) return;
+          continuousState.setNum = setIdx;
+
+          // 1. Read English once
+          continuousState.currentLang = 'en';
+          updateContinuousModalUI();
+          await playUtteranceAsync(item.english, 'en', runId);
+          if (!continuousState.active || continuousState.runId !== runId) return;
+
+          await sleepInterruptible(settings.cpReadKorean && hasKorean ? 400 : 700, runId);
+          if (!continuousState.active || continuousState.runId !== runId) return;
+          await waitIfPaused(runId);
+          if (!continuousState.active || continuousState.runId !== runId) return;
+
+          // 2. Read Korean once (only if user checked the option)
+          if (settings.cpReadKorean && hasKorean) {
+            continuousState.currentLang = 'ko';
+            updateContinuousModalUI();
+            await playUtteranceAsync(item.korean, 'ko', runId);
+            if (!continuousState.active || continuousState.runId !== runId) return;
+
+            await sleepInterruptible(600, runId);
+            if (!continuousState.active || continuousState.runId !== runId) return;
+            await waitIfPaused(runId);
+            if (!continuousState.active || continuousState.runId !== runId) return;
+          }
+        }
+
+        continuousState.index += 1;
+      }
+
+      if (continuousState.active && continuousState.runId === runId) {
+        stopContinuousPlay(false);
+        showToast('전체 연속재생이 완료되었습니다.');
+      }
+    }
+
+    function toggleContinuousReadKorean(checked) {
+      settings.cpReadKorean = Boolean(checked);
+      saveSettings();
+      showToast(settings.cpReadKorean ? '연속재생 시 한국어 뜻도 함께 읽습니다.' : '연속재생 시 영어 문장만 읽습니다.');
+    }
 
         for (let setIdx = 1; setIdx <= continuousState.totalSets; setIdx++) {
           if (!continuousState.active || continuousState.runId !== runId) return;
@@ -1789,8 +1846,8 @@
                   `}
                 </div>
 
-                <!-- English Sentence: Pure White, High Contrast -->
-                <p class="text-white ${fontClass} font-medium leading-relaxed break-words tracking-[-0.01em]">
+                <!-- English Sentence: Pure White, High Contrast, Bold -->
+                <p class="text-white ${fontClass} font-bold leading-relaxed break-words tracking-[-0.01em]">
                   ${highlightText(item.english, searchQuery)}
                 </p>
 
