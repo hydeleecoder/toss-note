@@ -471,7 +471,7 @@
         </p>
       </div>
 
-      <!-- Continuous Play Options: Read Korean & Shuffle Checkboxes -->
+      <!-- Continuous Play Options: Read Korean, Shuffle, Loop All & Repeat One -->
       <div class="grid grid-cols-2 gap-2 mb-4">
         <label for="cpReadKoreanCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
           <span class="text-xs font-medium text-zinc-200">한국어 함께 읽기</span>
@@ -481,6 +481,16 @@
         <label for="cpShuffleCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
           <span class="text-xs font-medium text-zinc-200">셔플 (랜덤 순서)</span>
           <input id="cpShuffleCheckbox" type="checkbox" onchange="toggleContinuousShuffle(this.checked)"
+            class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
+        </label>
+        <label for="cpLoopAllCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+          <span class="text-xs font-medium text-zinc-200">전체 반복 재생</span>
+          <input id="cpLoopAllCheckbox" type="checkbox" onchange="toggleContinuousLoopAll(this.checked)"
+            class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
+        </label>
+        <label for="cpRepeatOneCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+          <span class="text-xs font-medium text-zinc-200">한문장 반복 재생</span>
+          <input id="cpRepeatOneCheckbox" type="checkbox" onchange="toggleContinuousRepeatOne(this.checked)"
             class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
         </label>
       </div>
@@ -658,7 +668,9 @@
       fontSize: 'md', // 'sm' | 'md' | 'lg'
       geminiApiKey: '',
       cpReadKorean: false, // Default: English only during continuous playback
-      cpShuffle: false     // Default: Sequential order during continuous playback
+      cpShuffle: false,    // Default: Sequential order during continuous playback
+      cpLoopAll: true,     // Default: Loop entire list continuously after completing a cycle
+      cpRepeatOne: false   // Default: Repeat current single sentence continuously
     };
 
     let sentences = [];
@@ -714,6 +726,7 @@
       index: 0,
       setNum: 1,
       totalSets: 3,
+      loopCount: 1,
       currentLang: 'en', // 'en' | 'ko'
       resumeResolvers: [],
       onPauseActiveSpeech: null,
@@ -748,6 +761,9 @@
         if (savedSettings) {
           const parsedSettings = JSON.parse(savedSettings);
           settings = { ...DEFAULT_SETTINGS, ...(parsedSettings && typeof parsedSettings === 'object' ? parsedSettings : {}) };
+          if (settings.cpRepeatOne) {
+            settings.cpLoopAll = false;
+          }
         } else {
           settings = { ...DEFAULT_SETTINGS };
           saveSettings();
@@ -1138,7 +1154,7 @@
     }
 
     // =========================================================================
-    // 3.5. Continuous Playback Engine (3 Sets/Sentence, Shuffle & Korean Options)
+    // 3.5. Continuous Playback Engine (3 Sets/Sentence, Shuffle, Korean & Loop)
     // =========================================================================
     function shuffleArray(arr) {
       const copy = [...arr];
@@ -1403,6 +1419,8 @@
       const korEl = document.getElementById('cpKoreanText');
       const readKoreanCheckbox = document.getElementById('cpReadKoreanCheckbox');
       const shuffleCheckbox = document.getElementById('cpShuffleCheckbox');
+      const loopAllCheckbox = document.getElementById('cpLoopAllCheckbox');
+      const repeatOneCheckbox = document.getElementById('cpRepeatOneCheckbox');
       const pauseBtnText = document.getElementById('cpPauseResumeText');
       const pauseBtnIcon = document.getElementById('cpPauseResumeIcon');
 
@@ -1412,6 +1430,12 @@
       if (shuffleCheckbox) {
         shuffleCheckbox.checked = Boolean(settings.cpShuffle);
       }
+      if (loopAllCheckbox) {
+        loopAllCheckbox.checked = Boolean(settings.cpLoopAll);
+      }
+      if (repeatOneCheckbox) {
+        repeatOneCheckbox.checked = Boolean(settings.cpRepeatOne);
+      }
 
       if (continuousState.paused) {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
@@ -1420,13 +1444,23 @@
         pauseBtnIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 translate-x-[1px]" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
       } else {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse';
-        title.textContent = settings.cpShuffle ? '셔플 연속재생 중입니다' : '연속재생 중입니다';
+        if (settings.cpRepeatOne) {
+          title.textContent = '한문장 반복 재생 중입니다';
+        } else if (settings.cpShuffle) {
+          title.textContent = '셔플 연속재생 중입니다';
+        } else {
+          title.textContent = '연속재생 중입니다';
+        }
         pauseBtnText.textContent = '일시정지';
         pauseBtnIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
       }
 
-      progressBadge.textContent = `${continuousState.index + 1} / ${continuousState.queue.length}`;
-      setBadge.textContent = `${continuousState.setNum} / ${continuousState.totalSets} 세트`;
+      progressBadge.textContent = continuousState.loopCount > 1
+        ? `${continuousState.index + 1} / ${continuousState.queue.length} (${continuousState.loopCount}회차)`
+        : `${continuousState.index + 1} / ${continuousState.queue.length}`;
+      setBadge.textContent = settings.cpRepeatOne
+        ? `${continuousState.setNum} / ${continuousState.totalSets} 세트 · 한문장 반복`
+        : `${continuousState.setNum} / ${continuousState.totalSets} 세트`;
       langBadge.textContent = continuousState.currentLang === 'en' ? '🇺🇸 미국 영어 읽는 중' : '🇰🇷 한국어 뜻 읽는 중';
 
       if (item) {
@@ -1436,7 +1470,29 @@
     }
 
     async function runContinuousLoop(runId) {
-      while (continuousState.active && continuousState.runId === runId && continuousState.index < continuousState.queue.length) {
+      while (continuousState.active && continuousState.runId === runId) {
+        if (continuousState.index >= continuousState.queue.length) {
+          if (settings.cpLoopAll) {
+            const latestList = getFilteredSentences();
+            if (latestList.length === 0) break;
+
+            const prevLastId = continuousState.queue[continuousState.queue.length - 1]?.id;
+            let nextQueue = settings.cpShuffle ? shuffleArray(latestList) : [...latestList];
+            if (settings.cpShuffle && nextQueue.length > 1 && nextQueue[0].id === prevLastId) {
+              [nextQueue[0], nextQueue[1]] = [nextQueue[1], nextQueue[0]];
+            }
+
+            continuousState.queue = nextQueue;
+            continuousState.index = 0;
+            continuousState.setNum = 1;
+            continuousState.loopCount += 1;
+            updateContinuousModalUI();
+            continue;
+          } else {
+            break;
+          }
+        }
+
         const item = continuousState.queue[continuousState.index];
         const hasKorean = isValidKoreanTranslation(item.korean);
         playingSentenceId = item.id;
@@ -1473,7 +1529,9 @@
           }
         }
 
-        continuousState.index += 1;
+        if (!settings.cpRepeatOne) {
+          continuousState.index += 1;
+        }
       }
 
       if (continuousState.active && continuousState.runId === runId) {
@@ -1512,6 +1570,26 @@
       showToast(settings.cpShuffle ? '셔플(랜덤 순서) 재생이 켜졌습니다.' : '기본 순서대로 재생합니다.');
     }
 
+    function toggleContinuousLoopAll(checked) {
+      settings.cpLoopAll = Boolean(checked);
+      if (settings.cpLoopAll) {
+        settings.cpRepeatOne = false;
+      }
+      saveSettings();
+      updateContinuousModalUI();
+      showToast(settings.cpLoopAll ? '전체 문장을 계속 반복 재생합니다.' : '전체 반복 재생이 해제되었습니다.');
+    }
+
+    function toggleContinuousRepeatOne(checked) {
+      settings.cpRepeatOne = Boolean(checked);
+      if (settings.cpRepeatOne) {
+        settings.cpLoopAll = false;
+      }
+      saveSettings();
+      updateContinuousModalUI();
+      showToast(settings.cpRepeatOne ? '현재 문장을 계속 반복 재생합니다.' : '한문장 반복 재생이 해제되었습니다.');
+    }
+
     function startContinuousPlay() {
       const list = getFilteredSentences();
       if (list.length === 0) {
@@ -1532,6 +1610,7 @@
       continuousState.queue = settings.cpShuffle ? shuffleArray(list) : [...list];
       continuousState.index = 0;
       continuousState.setNum = 1;
+      continuousState.loopCount = 1;
       continuousState.currentLang = 'en';
       continuousState.resumeResolvers = [];
 
@@ -1567,10 +1646,24 @@
 
     function skipContinuousSentence(delta) {
       if (!continuousState.active) return;
-      const nextIndex = continuousState.index + delta;
-      if (nextIndex < 0 || nextIndex >= continuousState.queue.length) {
-        showToast(delta < 0 ? '첫 번째 문장입니다.' : '마지막 문장입니다.');
+      let nextIndex = continuousState.index + delta;
+
+      if (nextIndex < 0) {
+        showToast('첫 번째 문장입니다.');
         return;
+      }
+
+      if (nextIndex >= continuousState.queue.length) {
+        if (settings.cpLoopAll) {
+          const latestList = getFilteredSentences();
+          if (latestList.length === 0) return;
+          continuousState.queue = settings.cpShuffle ? shuffleArray(latestList) : [...latestList];
+          nextIndex = 0;
+          continuousState.loopCount += 1;
+        } else {
+          showToast('마지막 문장입니다.');
+          return;
+        }
       }
 
       stopAllAudio(true);
@@ -1590,6 +1683,7 @@
       continuousState.active = false;
       continuousState.paused = false;
       continuousState.runId += 1;
+      continuousState.loopCount = 1;
       continuousState.onPauseActiveSpeech = null;
       continuousState.onResumeActiveAudio = null;
       const resolvers = continuousState.resumeResolvers.splice(0);
