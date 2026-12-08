@@ -301,8 +301,8 @@
   </div>
 
   <!-- Settings & Backup Modal (z-[60] so it overlays Continuous Play Modal when opened from Wake Lock badge) -->
-  <div id="settingsModal" class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
-    <div id="settingsModalCard" class="w-full max-w-md bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto safe-bottom">
+  <div id="settingsModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
+    <div id="settingsModalCard" class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[85vh] max-h-[85dvh] overflow-y-auto overscroll-contain">
       <div class="flex items-center justify-between mb-5">
         <h2 class="text-base font-bold text-white">학습 및 음성 설정</h2>
         <button type="button" onclick="closeSettingsModal()" class="p-1.5 text-zinc-400 hover:text-white rounded-lg">
@@ -316,16 +316,24 @@
         <!-- TTS Engine Selection -->
         <div>
           <label class="block text-xs font-medium text-zinc-400 mb-2">원어민 발음 엔진 (미국 영어)</label>
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button type="button" onclick="updateSetting('ttsEngine', 'gemini')" id="engineGeminiBtn"
               class="p-3 rounded-xl border text-left transition-colors">
               <div class="text-xs font-semibold text-white">AI 원어민 음성</div>
-              <div class="text-[11px] text-zinc-400 mt-0.5">자연스러운 고음질 발음</div>
+              <div class="text-[11px] text-zinc-400 mt-0.5">Gemini 고음질 · 한/영 지원</div>
+            </button>
+            <button type="button" onclick="updateSetting('ttsEngine', 'kokoro')" id="engineKokoroBtn"
+              class="p-3 rounded-xl border text-left transition-colors">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-xs font-semibold text-white">Kokoro 무료 AI</span>
+                <span id="engineKokoroDownloadedPill" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 shrink-0">미다운로드</span>
+              </div>
+              <div class="text-[11px] text-zinc-400 mt-0.5">로컬 AI · 한국어 읽기 미지원</div>
             </button>
             <button type="button" onclick="updateSetting('ttsEngine', 'webspeech')" id="engineWebBtn"
               class="p-3 rounded-xl border text-left transition-colors">
               <div class="text-xs font-semibold text-white">기기 내장 TTS</div>
-              <div class="text-[11px] text-zinc-400 mt-0.5">오프라인/즉시 재생</div>
+              <div class="text-[11px] text-zinc-400 mt-0.5">즉시 재생 · 백그라운드 불가</div>
             </button>
           </div>
         </div>
@@ -341,6 +349,48 @@
             <option value="Kore">Kore (안정적이고 차분한 발음)</option>
             <option value="Fenrir">Fenrir (힘 있고 명확한 발음)</option>
           </select>
+        </div>
+
+        <!-- Kokoro Local AI Settings Section -->
+        <div id="kokoroVoiceSection" class="hidden bg-zinc-900/50 border border-zinc-800 rounded-2xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-white">Kokoro 무료 AI 설정</span>
+            <span id="kokoroModelStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800">
+              미다운로드 (약 85MB)
+            </span>
+          </div>
+
+          <p class="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2 leading-relaxed">
+            ※ Kokoro AI는 미국 영어 발음 전용 엔진이므로 <strong>'한국어 함께 읽기' 기능은 지원하지 않습니다.</strong> (백그라운드 재생 지원)
+          </p>
+
+          <div>
+            <label for="kokoroVoiceSelect" class="block text-xs font-medium text-zinc-400 mb-1.5">Kokoro 원어민 목소리</label>
+            <select id="kokoroVoiceSelect" onchange="updateSetting('kokoroVoice', this.value)"
+              class="w-full bg-black text-white text-sm rounded-xl px-3.5 py-2.5 border border-zinc-800 focus:border-zinc-600 focus:outline-none">
+              <option value="af_heart">Heart (자연스럽고 따뜻한 미국 여성 발음)</option>
+              <option value="af_bella">Bella (또렷하고 선명한 미국 여성 발음)</option>
+              <option value="af_nicole">Nicole (차분하고 부드러운 미국 여성 발음)</option>
+              <option value="af_sky">Sky (밝고 경쾌한 미국 여성 발음)</option>
+              <option value="am_michael">Michael (안정적인 미국 남성 발음)</option>
+              <option value="am_adam">Adam (힘 있고 명확한 미국 남성 발음)</option>
+            </select>
+          </div>
+
+          <div id="kokoroProgressWrapper" class="hidden space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] text-yellow-300">
+              <span id="kokoroProgressLabel">Kokoro AI 모델 다운로드 중...</span>
+              <span id="kokoroProgressPercent">0%</span>
+            </div>
+            <div class="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+              <div id="kokoroProgressBar" class="h-full bg-yellow-400 transition-all duration-200" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <button type="button" id="preloadKokoroBtn" onclick="preloadKokoroModel()"
+            class="w-full py-2 px-3 rounded-xl bg-yellow-500/15 border border-yellow-500/40 text-yellow-300 hover:bg-yellow-500/25 text-xs font-semibold transition-colors">
+            Kokoro 모델 미리 다운로드 (최초 1회)
+          </button>
         </div>
 
         <!-- Playback Speed -->
@@ -367,6 +417,26 @@
             <button type="button" onclick="updateSetting('fontSize', 'lg')" data-fontsize="lg"
               class="fontsize-btn py-2 rounded-xl border text-xs font-medium transition-colors">크게</button>
           </div>
+        </div>
+
+        <!-- Background Playback Setting -->
+        <div id="backgroundPlaySettingsSection" class="pt-3 border-t border-zinc-900 rounded-xl transition-all duration-300">
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-medium text-zinc-300">백그라운드 재생 (화면 꺼짐 시 계속 듣기)</label>
+            <span id="bgPlayStatusBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">켜짐</span>
+          </div>
+          <p class="text-[11px] text-zinc-500 leading-relaxed mb-2.5">
+            연속재생 중 스마트폰 화면을 꺼도 오디오가 중단되지 않고 계속 재생됩니다.
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="toggleBackgroundPlaySetting(true)" id="bgPlayOnBtn"
+              class="py-2 rounded-xl border text-xs font-medium transition-colors">켜짐 (ON)</button>
+            <button type="button" onclick="toggleBackgroundPlaySetting(false)" id="bgPlayOffBtn"
+              class="py-2 rounded-xl border text-xs font-medium transition-colors">꺼짐 (OFF)</button>
+          </div>
+          <p id="bgPlayWebSpeechWarning" class="hidden mt-2 text-[11px] text-amber-400/90 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2 leading-relaxed">
+            ※ 현재 '기기 내장 TTS'가 선택되어 있습니다. 브라우저 보안 정책상 기기 내장 TTS는 백그라운드 재생이 지원되지 않으므로 'AI 원어민 음성' 또는 'Kokoro 무료 AI'를 선택해 주세요.
+          </p>
         </div>
 
         <!-- Screen Wake Lock (Prevent Screen Off During Continuous Play) -->
@@ -572,6 +642,14 @@
           title="클릭하여 화면 유지 시간 설정">
           화면유지 1시간
         </button>
+        <button id="cpBackgroundPlayBadge" type="button" onclick="openBackgroundPlaySettings()"
+          class="hidden h-[26px] inline-flex items-center gap-1 px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0"
+          title="백그라운드 재생 활성화됨 (클릭하여 설정)">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>
+          </svg>
+          <span>백그라운드</span>
+        </button>
         <div id="cpActiveOptionIcons" class="inline-flex items-center gap-1 sm:gap-1.5"></div>
       </div>
 
@@ -638,8 +716,8 @@
         </button>
 
         <div id="cpOptionsPanel" class="grid grid-cols-2 gap-2 mt-2.5">
-          <label for="cpReadKoreanCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
-            <span class="text-xs font-medium text-zinc-200">한국어 함께 읽기</span>
+          <label id="cpReadKoreanLabel" for="cpReadKoreanCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+            <span id="cpReadKoreanLabelText" class="text-xs font-medium text-zinc-200">한국어 함께 읽기</span>
             <input id="cpReadKoreanCheckbox" type="checkbox" onchange="toggleContinuousReadKorean(this.checked)"
               class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
           </label>
@@ -723,8 +801,11 @@
     ];
 
     const DEFAULT_SETTINGS = {
-      ttsEngine: 'gemini', // 'gemini' | 'webspeech'
+      ttsEngine: 'gemini', // 'gemini' | 'kokoro' | 'webspeech'
       voice: 'Zephyr',
+      kokoroVoice: 'af_heart',
+      kokoroDownloaded: false,
+      backgroundPlay: true,
       speed: 1.0,
       fontSize: 'md', // 'sm' | 'md' | 'lg'
       geminiApiKey: '',
@@ -1073,13 +1154,173 @@
 
     document.addEventListener('visibilitychange', () => {
       if (continuousState.active && !continuousState.paused) {
-        startBackgroundAudioKeepAlive();
-        updateMediaSessionMetadata();
+        if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
+          startBackgroundAudioKeepAlive();
+          updateMediaSessionMetadata();
+        }
         if (document.visibilityState === 'visible') {
           acquireScreenWakeLock(false);
         }
       }
     });
+
+    // =========================================================================
+    // 1.7. Kokoro Local AI TTS Engine (Browser WASM / Transformers.js)
+    // =========================================================================
+    let kokoroTtsInstance = null;
+    let kokoroLoadPromise = null;
+    let kokoroIsDownloading = false;
+    let kokoroDownloadProgress = 0;
+
+    async function checkKokoroCacheStatus() {
+      if (kokoroTtsInstance) {
+        settings.kokoroDownloaded = true;
+        return true;
+      }
+      const hasCachedKokoroAudio = Array.from(cachedAudioKeys).some(k => String(k).startsWith('kokoro_en_'));
+      if (hasCachedKokoroAudio) {
+        if (!settings.kokoroDownloaded) {
+          settings.kokoroDownloaded = true;
+          saveSettings();
+        }
+        return true;
+      }
+      if ('caches' in window) {
+        try {
+          const cacheNames = await caches.keys();
+          for (const name of cacheNames) {
+            const cache = await caches.open(name);
+            const reqs = await cache.keys();
+            const hasKokoroModel = reqs.some(r => {
+              const lower = r.url.toLowerCase();
+              return lower.includes('kokoro') && lower.includes('.onnx');
+            });
+            if (hasKokoroModel) {
+              if (!settings.kokoroDownloaded) {
+                settings.kokoroDownloaded = true;
+                saveSettings();
+              }
+              return true;
+            }
+          }
+        } catch (e) {}
+      }
+      return Boolean(settings.kokoroDownloaded);
+    }
+
+    function kokoroRawAudioToWavBlob(rawAudio) {
+      if (!rawAudio) throw new Error('Empty Kokoro audio');
+      if (typeof rawAudio.toBlob === 'function') {
+        return rawAudio.toBlob();
+      }
+      if (typeof rawAudio.toWav === 'function') {
+        return new Blob([rawAudio.toWav()], { type: 'audio/wav' });
+      }
+      const floatData = rawAudio.audio || rawAudio.data;
+      const sampleRate = rawAudio.sampling_rate || 24000;
+      if (!floatData || !floatData.length) {
+        throw new Error('Invalid Kokoro PCM data');
+      }
+      const pcm16 = new Int16Array(floatData.length);
+      for (let i = 0; i < floatData.length; i++) {
+        const s = Math.max(-1, Math.min(1, floatData[i]));
+        pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      return pcm16ToWavBlob(pcm16, sampleRate);
+    }
+
+    async function getKokoroInstance() {
+      if (kokoroTtsInstance) return kokoroTtsInstance;
+      if (kokoroLoadPromise) return kokoroLoadPromise;
+
+      kokoroLoadPromise = (async () => {
+        kokoroIsDownloading = true;
+        kokoroDownloadProgress = 0;
+        syncSettingsUI();
+
+        try {
+          const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+          const onProgress = (info) => {
+            if (info && info.status === 'progress' && typeof info.progress === 'number') {
+              kokoroDownloadProgress = Math.min(99, Math.max(1, Math.round(info.progress)));
+              syncSettingsUI();
+            }
+          };
+
+          let tts;
+          try {
+            tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+              dtype: 'q8',
+              device: 'wasm',
+              progress_callback: onProgress
+            });
+          } catch (primaryErr) {
+            tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-ONNX', {
+              dtype: 'q8',
+              device: 'wasm',
+              progress_callback: onProgress
+            });
+          }
+
+          kokoroTtsInstance = tts;
+          kokoroIsDownloading = false;
+          kokoroDownloadProgress = 100;
+          settings.kokoroDownloaded = true;
+          saveSettings();
+          syncSettingsUI();
+          renderSentences();
+          return tts;
+        } catch (err) {
+          kokoroIsDownloading = false;
+          kokoroLoadPromise = null;
+          syncSettingsUI();
+          throw err;
+        }
+      })();
+
+      return kokoroLoadPromise;
+    }
+
+    async function preloadKokoroModel() {
+      if (kokoroIsDownloading) return;
+      try {
+        showToast('Kokoro AI 음성 모델을 준비하는 중입니다...');
+        await getKokoroInstance();
+        showToast('Kokoro AI 모델 다운로드 및 준비가 완료되었습니다!');
+      } catch (err) {
+        showToast('Kokoro 모델 다운로드에 실패했습니다. 네트워크 상태를 확인해주세요.');
+      }
+    }
+
+    async function fetchKokoroTTS(text, voiceName) {
+      const voice = voiceName || settings.kokoroVoice || 'af_heart';
+      const cacheKey = `kokoro_en_${voice}_${text}`;
+      if (ttsAudioCache.has(cacheKey)) {
+        return ttsAudioCache.get(cacheKey);
+      }
+
+      const storedBlob = await getCachedAudioBlob(cacheKey);
+      if (storedBlob) {
+        const cachedUrl = URL.createObjectURL(storedBlob);
+        ttsAudioCache.set(cacheKey, cachedUrl);
+        return cachedUrl;
+      }
+
+      const wasNotLoaded = !kokoroTtsInstance;
+      if (wasNotLoaded && !settings.kokoroDownloaded) {
+        showToast('최초 1회 Kokoro AI 모델(약 85MB)을 다운로드합니다...');
+      }
+
+      const tts = await getKokoroInstance();
+      const rawAudio = await tts.generate(text, { voice });
+      const wavBlob = kokoroRawAudioToWavBlob(rawAudio);
+
+      saveCachedAudioBlob(cacheKey, wavBlob).then(() => updateTTSCacheCountUI());
+
+      const audioUrl = URL.createObjectURL(wavBlob);
+      ttsAudioCache.set(cacheKey, audioUrl);
+      return audioUrl;
+    }
 
     // AI Grammar check state
     let grammarTarget = null; // { mode: 'card' | 'modal', sentenceId?: string, correctedSentence: string }
@@ -1741,7 +1982,9 @@
       }
 
       try {
-        const audioUrl = await fetchGeminiTTS(text, settings.voice, lang);
+        const audioUrl = settings.ttsEngine === 'kokoro'
+          ? await fetchKokoroTTS(text, settings.kokoroVoice)
+          : await fetchGeminiTTS(text, settings.voice, lang);
         if (continuousState.runId !== runId || !continuousState.active) return;
         await waitIfPaused(runId);
         if (continuousState.runId !== runId || !continuousState.active) return;
@@ -1831,8 +2074,8 @@
       const pills = [];
       const pillClass = 'h-[26px] w-[26px] rounded-lg bg-zinc-900 border border-zinc-800 text-blue-300 inline-flex items-center justify-center shrink-0';
 
-      // 1. 한국어 함께 읽기 아이콘
-      if (settings.cpReadKorean) {
+      // 1. 한국어 함께 읽기 아이콘 (Kokoro 모드에서는 한국어 읽기 미지원)
+      if (settings.cpReadKorean && settings.ttsEngine !== 'kokoro') {
         pills.push(`
           <span class="${pillClass}" title="한국어 함께 읽기">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1895,6 +2138,8 @@
       const engEl = document.getElementById('cpEnglishText');
       const korEl = document.getElementById('cpKoreanText');
       const readKoreanCheckbox = document.getElementById('cpReadKoreanCheckbox');
+      const readKoreanLabel = document.getElementById('cpReadKoreanLabel');
+      const readKoreanLabelText = document.getElementById('cpReadKoreanLabelText');
       const shuffleCheckbox = document.getElementById('cpShuffleCheckbox');
       const loopAllCheckbox = document.getElementById('cpLoopAllCheckbox');
       const repeatOneCheckbox = document.getElementById('cpRepeatOneCheckbox');
@@ -1916,8 +2161,19 @@
         optionsChevron.style.transform = isOptionsExpanded ? 'rotate(0deg)' : 'rotate(180deg)';
       }
 
+      const isKokoroMode = settings.ttsEngine === 'kokoro';
       if (readKoreanCheckbox) {
-        readKoreanCheckbox.checked = Boolean(settings.cpReadKorean);
+        readKoreanCheckbox.checked = !isKokoroMode && Boolean(settings.cpReadKorean);
+        readKoreanCheckbox.disabled = isKokoroMode;
+      }
+      if (readKoreanLabel && readKoreanLabelText) {
+        if (isKokoroMode) {
+          readKoreanLabel.className = 'flex items-center justify-between bg-zinc-900/40 border border-zinc-800/60 rounded-xl px-3 py-2.5 opacity-50 cursor-not-allowed select-none';
+          readKoreanLabelText.textContent = '한국어 읽기 (미지원)';
+        } else {
+          readKoreanLabel.className = 'flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation';
+          readKoreanLabelText.textContent = '한국어 함께 읽기';
+        }
       }
       if (shuffleCheckbox) {
         shuffleCheckbox.checked = Boolean(settings.cpShuffle);
@@ -1957,6 +2213,19 @@
       if (item) {
         engEl.textContent = item.english;
         korEl.textContent = isValidKoreanTranslation(item.korean) ? item.korean : '번역 없음';
+      }
+
+      const bgPlayBadge = document.getElementById('cpBackgroundPlayBadge');
+      if (bgPlayBadge) {
+        const showBgBadge = Boolean(settings.backgroundPlay) && settings.ttsEngine !== 'webspeech';
+        bgPlayBadge.classList.toggle('hidden', !showBgBadge);
+        if (showBgBadge) {
+          if (continuousState.paused) {
+            bgPlayBadge.className = 'h-[26px] inline-flex items-center gap-1 px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-400 border border-zinc-800 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
+          } else {
+            bgPlayBadge.className = 'h-[26px] inline-flex items-center gap-1 px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
+          }
+        }
       }
 
       updateContinuousWakeLockBadge();
@@ -2069,7 +2338,7 @@
           await sleepInterruptible(450, runId);
           if (!continuousState.active || continuousState.runId !== runId) return;
 
-          if (settings.cpReadKorean && isValidKoreanTranslation(item.korean)) {
+          if (settings.ttsEngine !== 'kokoro' && settings.cpReadKorean && isValidKoreanTranslation(item.korean)) {
             continuousState.currentLang = 'ko';
             updateContinuousModalUI();
 
@@ -2109,9 +2378,7 @@
         toggleReorderMode();
       }
 
-      stopAllAudio(false);
-
-      // Unlock shared audio element & start silent background keep-alive audio on direct user tap
+      // Unlock shared audio element & start silent background keep-alive audio if enabled
       try {
         const audio = getSharedAudio();
         audio.muted = true;
@@ -2128,7 +2395,11 @@
         }
       } catch (e) {}
 
-      startBackgroundAudioKeepAlive();
+      if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
+        startBackgroundAudioKeepAlive();
+      } else {
+        stopBackgroundAudioKeepAlive(true);
+      }
 
       continuousState.active = true;
       continuousState.paused = false;
@@ -2164,7 +2435,9 @@
         updateContinuousModalUI();
       } else {
         continuousState.paused = false;
-        startBackgroundAudioKeepAlive();
+        if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
+          startBackgroundAudioKeepAlive();
+        }
         acquireScreenWakeLock(false);
         const resolvers = continuousState.resumeResolvers.splice(0);
         resolvers.forEach(fn => fn());
@@ -2201,7 +2474,9 @@
       }
 
       stopAllAudio(true);
-      startBackgroundAudioKeepAlive();
+      if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
+        startBackgroundAudioKeepAlive();
+      }
       continuousState.runId += 1;
       continuousState.paused = false;
       continuousState.index = nextIndex;
@@ -2299,7 +2574,9 @@
       renderSentences();
 
       try {
-        const audioUrl = await fetchGeminiTTS(sentence.english, settings.voice);
+        const audioUrl = settings.ttsEngine === 'kokoro'
+          ? await fetchKokoroTTS(sentence.english, settings.kokoroVoice)
+          : await fetchGeminiTTS(sentence.english, settings.voice);
         if (loadingSentenceId !== id) return;
 
         const audio = new Audio(audioUrl);
@@ -2447,7 +2724,9 @@
         const isLast = realIndex === sentences.length - 1;
         const displayKorean = isValidKoreanTranslation(item.korean) ? item.korean : '번역 없음';
         const enCacheKey = `en_${settings.voice}_${item.english}`;
+        const kokoroCacheKey = `kokoro_en_${settings.kokoroVoice || 'af_heart'}_${item.english}`;
         const isAiCached = settings.ttsEngine === 'gemini' && (cachedAudioKeys.has(enCacheKey) || ttsAudioCache.has(enCacheKey));
+        const isKokoroCached = settings.ttsEngine === 'kokoro' && (cachedAudioKeys.has(kokoroCacheKey) || ttsAudioCache.has(kokoroCacheKey));
 
         let playIconHtml = '';
         if (isLoading) {
@@ -2512,6 +2791,14 @@
                           <polyline points="20 6 9 17 4 12"/>
                         </svg>
                         <span>AI 저장됨</span>
+                      </span>
+                    ` : ''}
+                    ${isKokoroCached ? `
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-yellow-500/20 text-yellow-300 border border-yellow-500/40" title="Kokoro AI 음성이 다운로드되어 오프라인에서도 즉시 재생됩니다">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <span>Kokoro 다운로드됨</span>
                       </span>
                     ` : ''}
                   </div>
@@ -2978,6 +3265,7 @@
     function openSettingsModal() {
       syncSettingsUI();
       document.getElementById('settingsModal').classList.remove('hidden');
+      checkKokoroCacheStatus().then(() => syncSettingsUI());
     }
 
     function closeSettingsModal() {
@@ -2988,12 +3276,43 @@
       settings[key] = value;
       saveSettings();
       syncSettingsUI();
-      if (key === 'fontSize') {
+      if (key === 'fontSize' || key === 'ttsEngine' || key === 'voice' || key === 'kokoroVoice') {
         renderSentences();
       }
-      if (key === 'ttsEngine' || key === 'voice') {
+      if (key === 'ttsEngine' || key === 'voice' || key === 'kokoroVoice') {
         stopAllAudio();
       }
+      if (continuousState.active) {
+        updateContinuousModalUI();
+      }
+    }
+
+    function toggleBackgroundPlaySetting(enabled) {
+      settings.backgroundPlay = Boolean(enabled);
+      saveSettings();
+      syncSettingsUI();
+      if (continuousState.active) {
+        if (settings.backgroundPlay && !continuousState.paused && settings.ttsEngine !== 'webspeech') {
+          startBackgroundAudioKeepAlive();
+        } else {
+          stopBackgroundAudioKeepAlive(true);
+        }
+        updateContinuousModalUI();
+      }
+    }
+
+    function openBackgroundPlaySettings() {
+      openSettingsModal();
+      setTimeout(() => {
+        const section = document.getElementById('backgroundPlaySettingsSection');
+        if (section) {
+          section.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          section.classList.add('ring-2', 'ring-sky-500/50', 'bg-sky-950/20', 'p-2.5');
+          setTimeout(() => {
+            section.classList.remove('ring-2', 'ring-sky-500/50', 'bg-sky-950/20', 'p-2.5');
+          }, 1600);
+        }
+      }, 80);
     }
 
     function setWakeLockMode(mode) {
@@ -3026,20 +3345,108 @@
 
     function syncSettingsUI() {
       const geminiBtn = document.getElementById('engineGeminiBtn');
+      const kokoroBtn = document.getElementById('engineKokoroBtn');
       const webBtn = document.getElementById('engineWebBtn');
       const aiVoiceSection = document.getElementById('aiVoiceSection');
+      const kokoroVoiceSection = document.getElementById('kokoroVoiceSection');
 
-      if (settings.ttsEngine === 'gemini') {
-        geminiBtn.className = 'p-3 rounded-xl border border-blue-500 bg-blue-950/40 text-left transition-colors';
-        webBtn.className = 'p-3 rounded-xl border border-zinc-800 bg-black text-left transition-colors';
-        aiVoiceSection.classList.remove('hidden');
-      } else {
-        webBtn.className = 'p-3 rounded-xl border border-blue-500 bg-blue-950/40 text-left transition-colors';
-        geminiBtn.className = 'p-3 rounded-xl border border-zinc-800 bg-black text-left transition-colors';
-        aiVoiceSection.classList.add('hidden');
+      const activeEngineClass = 'p-3 rounded-xl border border-blue-500 bg-blue-950/40 text-left transition-colors';
+      const activeKokoroClass = 'p-3 rounded-xl border border-yellow-500/70 bg-yellow-950/25 text-left transition-colors';
+      const inactiveEngineClass = 'p-3 rounded-xl border border-zinc-800 bg-black text-left transition-colors';
+
+      if (geminiBtn) geminiBtn.className = settings.ttsEngine === 'gemini' ? activeEngineClass : inactiveEngineClass;
+      if (kokoroBtn) kokoroBtn.className = settings.ttsEngine === 'kokoro' ? activeKokoroClass : inactiveEngineClass;
+      if (webBtn) webBtn.className = settings.ttsEngine === 'webspeech' ? activeEngineClass : inactiveEngineClass;
+
+      if (aiVoiceSection) aiVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'gemini');
+      if (kokoroVoiceSection) kokoroVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'kokoro');
+
+      const isKokoroReady = Boolean(kokoroTtsInstance || settings.kokoroDownloaded);
+      const kokoroCardPill = document.getElementById('engineKokoroDownloadedPill');
+      const kokoroStatusBadge = document.getElementById('kokoroModelStatusBadge');
+      const kokoroProgressWrapper = document.getElementById('kokoroProgressWrapper');
+      const kokoroProgressPercent = document.getElementById('kokoroProgressPercent');
+      const kokoroProgressBar = document.getElementById('kokoroProgressBar');
+      const preloadKokoroBtn = document.getElementById('preloadKokoroBtn');
+
+      if (kokoroCardPill) {
+        if (kokoroIsDownloading) {
+          kokoroCardPill.textContent = `다운로드 중 ${kokoroDownloadProgress}%`;
+          kokoroCardPill.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 shrink-0';
+        } else if (isKokoroReady) {
+          kokoroCardPill.textContent = '✓ 다운로드됨';
+          kokoroCardPill.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 shrink-0';
+        } else {
+          kokoroCardPill.textContent = '미다운로드';
+          kokoroCardPill.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 shrink-0';
+        }
+      }
+
+      if (kokoroStatusBadge) {
+        if (kokoroIsDownloading) {
+          kokoroStatusBadge.textContent = `다운로드 중 ${kokoroDownloadProgress}%`;
+          kokoroStatusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 border border-yellow-500/40';
+        } else if (isKokoroReady) {
+          kokoroStatusBadge.textContent = '✓ Kokoro 다운로드됨';
+          kokoroStatusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 border border-yellow-500/40';
+        } else {
+          kokoroStatusBadge.textContent = '미다운로드 (약 85MB)';
+          kokoroStatusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+        }
+      }
+
+      if (kokoroProgressWrapper && kokoroProgressPercent && kokoroProgressBar) {
+        kokoroProgressWrapper.classList.toggle('hidden', !kokoroIsDownloading);
+        kokoroProgressPercent.textContent = `${kokoroDownloadProgress}%`;
+        kokoroProgressBar.style.width = `${kokoroDownloadProgress}%`;
+      }
+
+      if (preloadKokoroBtn) {
+        if (kokoroIsDownloading) {
+          preloadKokoroBtn.disabled = true;
+          preloadKokoroBtn.textContent = `모델 다운로드 중... (${kokoroDownloadProgress}%)`;
+        } else if (isKokoroReady) {
+          preloadKokoroBtn.disabled = false;
+          preloadKokoroBtn.textContent = '✓ Kokoro 모델 다운로드 완료 (클릭 시 메모리에 미리 로드)';
+        } else {
+          preloadKokoroBtn.disabled = false;
+          preloadKokoroBtn.textContent = 'Kokoro 모델 미리 다운로드 (최초 1회)';
+        }
       }
 
       document.getElementById('voiceSelect').value = settings.voice;
+      const kokoroVoiceSelect = document.getElementById('kokoroVoiceSelect');
+      if (kokoroVoiceSelect) {
+        kokoroVoiceSelect.value = settings.kokoroVoice || 'af_heart';
+      }
+
+      const bgPlayOn = Boolean(settings.backgroundPlay);
+      const bgPlayBadge = document.getElementById('bgPlayStatusBadge');
+      const bgPlayOnBtn = document.getElementById('bgPlayOnBtn');
+      const bgPlayOffBtn = document.getElementById('bgPlayOffBtn');
+      const bgPlayWarning = document.getElementById('bgPlayWebSpeechWarning');
+
+      if (bgPlayBadge) {
+        if (settings.ttsEngine === 'webspeech') {
+          bgPlayBadge.textContent = '내장 TTS 미지원';
+          bgPlayBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+        } else if (bgPlayOn) {
+          bgPlayBadge.textContent = '켜짐';
+          bgPlayBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
+        } else {
+          bgPlayBadge.textContent = '꺼짐';
+          bgPlayBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+        }
+      }
+      if (bgPlayOnBtn && bgPlayOffBtn) {
+        const activeBtnClass = 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors';
+        const inactiveBtnClass = 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
+        bgPlayOnBtn.className = bgPlayOn ? activeBtnClass : inactiveBtnClass;
+        bgPlayOffBtn.className = !bgPlayOn ? activeBtnClass : inactiveBtnClass;
+      }
+      if (bgPlayWarning) {
+        bgPlayWarning.classList.toggle('hidden', settings.ttsEngine !== 'webspeech');
+      }
 
       document.querySelectorAll('.speed-btn').forEach(btn => {
         const val = parseFloat(btn.getAttribute('data-speed'));
@@ -3240,6 +3647,11 @@
       initAppStorage();
       updateFullscreenUI();
       initMediaSessionHandlers();
+
+      checkKokoroCacheStatus().then(() => {
+        syncSettingsUI();
+        renderSentences();
+      });
 
       syncCachedAudioKeysFromDB().then(() => {
         renderSentences();
