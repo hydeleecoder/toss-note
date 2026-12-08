@@ -356,6 +356,37 @@
           </div>
         </div>
 
+        <!-- Screen Wake Lock (Prevent Screen Off During Continuous Play) -->
+        <div class="pt-3 border-t border-zinc-900">
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="wakeLockSlider" class="text-xs font-medium text-zinc-300">연속재생 중 화면 꺼짐 방지</label>
+            <span id="wakeLockValueBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30">1시간</span>
+          </div>
+          <p class="text-[11px] text-zinc-500 leading-relaxed mb-2.5">
+            연속재생 중에 스마트폰 디스플레이가 자동으로 잠기지 않도록 유지합니다.
+          </p>
+          <div class="grid grid-cols-3 gap-2 mb-2.5">
+            <button type="button" onclick="setWakeLockMode('off')" id="wakeLockOffBtn"
+              class="py-2 rounded-xl border text-xs font-medium transition-colors">없음</button>
+            <button type="button" onclick="setWakeLockMode('timer')" id="wakeLockTimerBtn"
+              class="py-2 rounded-xl border text-xs font-medium transition-colors">시간 설정</button>
+            <button type="button" onclick="setWakeLockMode('infinite')" id="wakeLockInfBtn"
+              class="py-2 rounded-xl border text-xs font-medium transition-colors">무한</button>
+          </div>
+          <div class="bg-black border border-zinc-800/90 rounded-xl px-3.5 py-3">
+            <input id="wakeLockSlider" type="range" min="0" max="390" step="30" value="60"
+              oninput="handleWakeLockSliderInput(this.value)"
+              class="w-full accent-blue-500 cursor-pointer h-2 bg-zinc-800 rounded-lg" />
+            <div class="flex items-center justify-between text-[10px] text-zinc-500 mt-1.5 font-medium">
+              <span>없음</span>
+              <span>30분</span>
+              <span>3시간</span>
+              <span>6시간</span>
+              <span>무한</span>
+            </div>
+          </div>
+        </div>
+
         <!-- Gemini AI Integration Settings (For Standalone / APK Use) -->
         <div class="pt-3 border-t border-zinc-900">
           <div class="flex items-center justify-between mb-1.5">
@@ -438,10 +469,10 @@
   </div>
 
   <!-- Continuous Playback Popup Modal -->
-  <div id="continuousPlayModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-0 sm:p-4">
-    <div class="w-full max-w-md bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl safe-bottom">
+  <div id="continuousPlayModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-4">
+    <div class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-2xl max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain">
       <!-- Status Header -->
-      <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center justify-between mb-3 sm:mb-4">
         <div class="flex items-center gap-2">
           <span id="cpStatusDot" class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse"></span>
           <span id="cpStatusTitle" class="text-sm font-bold text-white">연속재생 중입니다</span>
@@ -452,17 +483,20 @@
       </div>
 
       <!-- Set & Language Indicator -->
-      <div class="flex items-center gap-2 mb-3">
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-3">
         <span id="cpSetBadge" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30">
           1 / 3 세트
         </span>
         <span id="cpLangBadge" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800">
           미국 영어 재생 중
         </span>
+        <span id="cpWakeLockBadge" class="hidden px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+          화면유지 1시간
+        </span>
       </div>
 
       <!-- Currently Playing Sentence Preview -->
-      <div class="bg-black border border-zinc-800/90 rounded-2xl p-4 mb-4 min-h-[120px] flex flex-col justify-center">
+      <div class="bg-black border border-zinc-800/90 rounded-2xl p-3.5 sm:p-4 mb-3 sm:mb-4 min-h-[92px] sm:min-h-[120px] flex flex-col justify-center">
         <p id="cpEnglishText" class="text-white text-base sm:text-[17px] font-bold leading-relaxed break-words">
           -
         </p>
@@ -670,51 +704,32 @@
       cpReadKorean: false, // Default: English only during continuous playback
       cpShuffle: false,    // Default: Sequential order during continuous playback
       cpLoopAll: true,     // Default: Loop entire list continuously after completing a cycle
-      cpRepeatOne: false   // Default: Repeat current single sentence continuously
+      cpRepeatOne: false,  // Default: Repeat current single sentence continuously
+      wakeLockMinutes: 60  // 0 = off, 30..360 = minutes (30-min steps up to 6h), 390 = infinite
     };
 
     let sentences = [];
     let settings = { ...DEFAULT_SETTINGS };
-    let searchQuery = '';
     let activeCategory = '전체';
-    let selectedModalCategory = '만능표현';
+    let searchQuery = '';
     let isReorderMode = false;
+    let selectedModalCategory = '만능표현';
     let pendingDeleteId = null;
 
     // Audio playback state
+    let playingSentenceId = null;
+    let loadingSentenceId = null;
     let currentAudio = null;
     let sharedAudio = null;
     let activeUtterance = null;
     let currentPlayAbort = null;
-    let playingSentenceId = null;
-    let loadingSentenceId = null;
-    const ttsAudioCache = new Map(); // Key: `${lang}_${voice}_${text}` -> ObjectURL
-
-    // Tiny silent WAV for unlocking HTMLAudioElement on user gesture (mobile/APK WebView friendly)
-    const SILENT_WAV_DATA_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+    const ttsAudioCache = new Map();
 
     function getSharedAudio() {
       if (!sharedAudio) {
         sharedAudio = new Audio();
-        sharedAudio.preload = 'auto';
       }
       return sharedAudio;
-    }
-
-    function unlockAudioElement() {
-      try {
-        const audio = getSharedAudio();
-        audio.src = SILENT_WAV_DATA_URI;
-        const playPromise = audio.play();
-        if (playPromise && typeof playPromise.then === 'function') {
-          playPromise.then(() => {
-            audio.pause();
-            audio.currentTime = 0;
-          }).catch(() => {});
-        }
-      } catch (e) {
-        // Ignore unlock error
-      }
     }
 
     // Continuous playback state (3 sets per sentence)
@@ -732,6 +747,111 @@
       onPauseActiveSpeech: null,
       onResumeActiveAudio: null
     };
+
+    // Screen Wake Lock state (Android Chrome & iOS Safari/Chrome support)
+    let wakeLockSentinel = null;
+    let wakeLockExpiresAt = null;
+    let wakeLockExpiryTimer = null;
+    let wakeLockActiveFlag = false;
+
+    function formatWakeLockLabel(minutes) {
+      const mins = Number(minutes) || 0;
+      if (mins <= 0) return '없음';
+      if (mins >= 390) return '무한';
+      const hours = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      if (hours > 0 && remMins > 0) return `${hours}시간 ${remMins}분`;
+      if (hours > 0) return `${hours}시간`;
+      return `${remMins}분`;
+    }
+
+    function updateContinuousWakeLockBadge() {
+      const badge = document.getElementById('cpWakeLockBadge');
+      if (!badge) return;
+      const mins = Number(settings.wakeLockMinutes ?? 0);
+      if (wakeLockActiveFlag && mins > 0 && continuousState.active && !continuousState.paused) {
+        badge.textContent = `화면유지 ${formatWakeLockLabel(mins)}`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    async function acquireScreenWakeLock(resetTimer = true) {
+      const mins = Number(settings.wakeLockMinutes ?? 0);
+      if (mins <= 0 || !continuousState.active || continuousState.paused) {
+        await releaseScreenWakeLock(true);
+        return;
+      }
+
+      if (wakeLockExpiryTimer) {
+        clearTimeout(wakeLockExpiryTimer);
+        wakeLockExpiryTimer = null;
+      }
+
+      if (mins >= 390) {
+        wakeLockExpiresAt = null;
+      } else {
+        if (resetTimer || !wakeLockExpiresAt) {
+          wakeLockExpiresAt = Date.now() + mins * 60 * 1000;
+        }
+        const remainingMs = wakeLockExpiresAt - Date.now();
+        if (remainingMs <= 0) {
+          await releaseScreenWakeLock(true);
+          return;
+        }
+        wakeLockExpiryTimer = setTimeout(async () => {
+          await releaseScreenWakeLock(true);
+          if (continuousState.active) {
+            showToast('설정한 화면 꺼짐 방지 시간이 종료되었습니다.');
+          }
+        }, remainingMs);
+      }
+
+      if ('wakeLock' in navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        try {
+          if (!wakeLockSentinel) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            wakeLockSentinel.addEventListener('release', () => {
+              wakeLockSentinel = null;
+            });
+          }
+          wakeLockActiveFlag = true;
+          updateContinuousWakeLockBadge();
+          return;
+        } catch (err) {
+          wakeLockSentinel = null;
+        }
+      }
+
+      wakeLockActiveFlag = false;
+      updateContinuousWakeLockBadge();
+    }
+
+    async function releaseScreenWakeLock(clearExpiry = true) {
+      if (wakeLockExpiryTimer) {
+        clearTimeout(wakeLockExpiryTimer);
+        wakeLockExpiryTimer = null;
+      }
+      if (clearExpiry) {
+        wakeLockExpiresAt = null;
+      }
+      wakeLockActiveFlag = false;
+      if (wakeLockSentinel) {
+        const sentinel = wakeLockSentinel;
+        wakeLockSentinel = null;
+        try {
+          await sentinel.release();
+        } catch (e) {}
+      }
+      updateContinuousWakeLockBadge();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && continuousState.active && !continuousState.paused) {
+        acquireScreenWakeLock(false);
+      }
+    });
 
     // AI Grammar check state
     let grammarTarget = null; // { mode: 'card' | 'modal', sentenceId?: string, correctedSentence: string }
@@ -1467,6 +1587,61 @@
         engEl.textContent = item.english;
         korEl.textContent = isValidKoreanTranslation(item.korean) ? item.korean : '번역 없음';
       }
+
+      updateContinuousWakeLockBadge();
+    }
+
+    function toggleContinuousReadKorean(checked) {
+      settings.cpReadKorean = Boolean(checked);
+      saveSettings();
+      updateContinuousModalUI();
+    }
+
+    function toggleContinuousShuffle(checked) {
+      settings.cpShuffle = Boolean(checked);
+      saveSettings();
+
+      if (continuousState.active) {
+        const currentItem = continuousState.queue[continuousState.index];
+        const filtered = getFilteredSentences();
+        if (filtered.length > 0) {
+          if (settings.cpShuffle) {
+            if (currentItem) {
+              const rest = filtered.filter(s => s.id !== currentItem.id);
+              continuousState.queue = [currentItem, ...shuffleArray(rest)];
+              continuousState.index = 0;
+            } else {
+              continuousState.queue = shuffleArray(filtered);
+              continuousState.index = 0;
+            }
+          } else {
+            continuousState.queue = [...filtered];
+            const foundIdx = currentItem
+              ? continuousState.queue.findIndex(s => s.id === currentItem.id)
+              : 0;
+            continuousState.index = foundIdx >= 0 ? foundIdx : 0;
+          }
+        }
+        updateContinuousModalUI();
+      }
+    }
+
+    function toggleContinuousLoopAll(checked) {
+      settings.cpLoopAll = Boolean(checked);
+      if (settings.cpLoopAll && settings.cpRepeatOne) {
+        settings.cpRepeatOne = false;
+      }
+      saveSettings();
+      updateContinuousModalUI();
+    }
+
+    function toggleContinuousRepeatOne(checked) {
+      settings.cpRepeatOne = Boolean(checked);
+      if (settings.cpRepeatOne && settings.cpLoopAll) {
+        settings.cpLoopAll = false;
+      }
+      saveSettings();
+      updateContinuousModalUI();
     }
 
     async function runContinuousLoop(runId) {
@@ -1489,105 +1664,58 @@
             updateContinuousModalUI();
             continue;
           } else {
-            break;
+            showToast('모든 문장의 연속재생이 완료되었습니다.');
+            stopContinuousPlay(false);
+            return;
           }
         }
 
         const item = continuousState.queue[continuousState.index];
-        const hasKorean = isValidKoreanTranslation(item.korean);
-        playingSentenceId = item.id;
-        renderSentences();
-
-        if (settings.ttsEngine === 'gemini' && settings.cpReadKorean && hasKorean) {
-          fetchGeminiTTS(item.korean, settings.voice, 'ko').catch(() => {});
+        if (!item) {
+          continuousState.index += 1;
+          continue;
         }
 
-        for (let setIdx = 1; setIdx <= continuousState.totalSets; setIdx++) {
+        for (let set = 1; set <= continuousState.totalSets; set++) {
           if (!continuousState.active || continuousState.runId !== runId) return;
-          continuousState.setNum = setIdx;
 
+          continuousState.setNum = set;
           continuousState.currentLang = 'en';
           updateContinuousModalUI();
+
           await playUtteranceAsync(item.english, 'en', runId);
           if (!continuousState.active || continuousState.runId !== runId) return;
 
-          await sleepInterruptible(settings.cpReadKorean && hasKorean ? 400 : 700, runId);
-          if (!continuousState.active || continuousState.runId !== runId) return;
-          await waitIfPaused(runId);
+          await sleepInterruptible(450, runId);
           if (!continuousState.active || continuousState.runId !== runId) return;
 
-          if (settings.cpReadKorean && hasKorean) {
+          if (settings.cpReadKorean && isValidKoreanTranslation(item.korean)) {
             continuousState.currentLang = 'ko';
             updateContinuousModalUI();
+
             await playUtteranceAsync(item.korean, 'ko', runId);
             if (!continuousState.active || continuousState.runId !== runId) return;
 
-            await sleepInterruptible(600, runId);
-            if (!continuousState.active || continuousState.runId !== runId) return;
-            await waitIfPaused(runId);
+            await sleepInterruptible(450, runId);
             if (!continuousState.active || continuousState.runId !== runId) return;
           }
+
+          if (set < continuousState.totalSets) {
+            await sleepInterruptible(550, runId);
+          }
         }
+
+        if (!continuousState.active || continuousState.runId !== runId) return;
+
+        await sleepInterruptible(750, runId);
+        if (!continuousState.active || continuousState.runId !== runId) return;
 
         if (!settings.cpRepeatOne) {
           continuousState.index += 1;
         }
+        continuousState.setNum = 1;
+        continuousState.currentLang = 'en';
       }
-
-      if (continuousState.active && continuousState.runId === runId) {
-        stopContinuousPlay(false);
-        showToast('전체 연속재생이 완료되었습니다.');
-      }
-    }
-
-    function toggleContinuousReadKorean(checked) {
-      settings.cpReadKorean = Boolean(checked);
-      saveSettings();
-      showToast(settings.cpReadKorean ? '연속재생 시 한국어 뜻도 함께 읽습니다.' : '연속재생 시 영어 문장만 읽습니다.');
-    }
-
-    function toggleContinuousShuffle(checked) {
-      settings.cpShuffle = Boolean(checked);
-      saveSettings();
-
-      if (continuousState.active && continuousState.queue.length > 0) {
-        const currentItem = continuousState.queue[continuousState.index];
-        const baseList = getFilteredSentences();
-
-        if (settings.cpShuffle) {
-          const others = baseList.filter(item => item.id !== currentItem?.id);
-          const shuffledOthers = shuffleArray(others);
-          continuousState.queue = currentItem ? [currentItem, ...shuffledOthers] : shuffledOthers;
-          continuousState.index = 0;
-        } else {
-          continuousState.queue = [...baseList];
-          const idx = currentItem ? baseList.findIndex(item => item.id === currentItem.id) : 0;
-          continuousState.index = idx >= 0 ? idx : 0;
-        }
-        updateContinuousModalUI();
-      }
-
-      showToast(settings.cpShuffle ? '셔플(랜덤 순서) 재생이 켜졌습니다.' : '기본 순서대로 재생합니다.');
-    }
-
-    function toggleContinuousLoopAll(checked) {
-      settings.cpLoopAll = Boolean(checked);
-      if (settings.cpLoopAll) {
-        settings.cpRepeatOne = false;
-      }
-      saveSettings();
-      updateContinuousModalUI();
-      showToast(settings.cpLoopAll ? '전체 문장을 계속 반복 재생합니다.' : '전체 반복 재생이 해제되었습니다.');
-    }
-
-    function toggleContinuousRepeatOne(checked) {
-      settings.cpRepeatOne = Boolean(checked);
-      if (settings.cpRepeatOne) {
-        settings.cpLoopAll = false;
-      }
-      saveSettings();
-      updateContinuousModalUI();
-      showToast(settings.cpRepeatOne ? '현재 문장을 계속 반복 재생합니다.' : '한문장 반복 재생이 해제되었습니다.');
     }
 
     function startContinuousPlay() {
@@ -1602,7 +1730,23 @@
       }
 
       stopAllAudio(false);
-      unlockAudioElement();
+
+      // Unlock audio element on direct user tap for mobile Chrome/Safari
+      try {
+        const audio = getSharedAudio();
+        audio.muted = true;
+        const p = audio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            audio.pause();
+            audio.muted = false;
+          }).catch(() => {
+            audio.muted = false;
+          });
+        } else {
+          audio.muted = false;
+        }
+      } catch (e) {}
 
       continuousState.active = true;
       continuousState.paused = false;
@@ -1610,11 +1754,15 @@
       continuousState.queue = settings.cpShuffle ? shuffleArray(list) : [...list];
       continuousState.index = 0;
       continuousState.setNum = 1;
+      continuousState.totalSets = 3;
       continuousState.loopCount = 1;
       continuousState.currentLang = 'en';
       continuousState.resumeResolvers = [];
+      continuousState.onPauseActiveSpeech = null;
+      continuousState.onResumeActiveAudio = null;
 
       updateContinuousModalUI();
+      acquireScreenWakeLock(true);
       runContinuousLoop(continuousState.runId);
     }
 
@@ -1623,6 +1771,7 @@
 
       if (!continuousState.paused) {
         continuousState.paused = true;
+        releaseScreenWakeLock(false);
         if (currentAudio && !currentAudio.paused) {
           currentAudio.pause();
         }
@@ -1632,6 +1781,7 @@
         updateContinuousModalUI();
       } else {
         continuousState.paused = false;
+        acquireScreenWakeLock(false);
         const resolvers = continuousState.resumeResolvers.splice(0);
         resolvers.forEach(fn => fn());
 
@@ -1690,6 +1840,7 @@
       resolvers.forEach(fn => fn());
 
       stopAllAudio(true);
+      releaseScreenWakeLock(true);
       updateContinuousModalUI();
       if (showFeedback) {
         showToast('연속재생이 중단되었습니다.');
@@ -2449,6 +2600,32 @@
       }
     }
 
+    function setWakeLockMode(mode) {
+      if (mode === 'off') {
+        settings.wakeLockMinutes = 0;
+      } else if (mode === 'infinite') {
+        settings.wakeLockMinutes = 390;
+      } else {
+        const cur = Number(settings.wakeLockMinutes ?? 0);
+        settings.wakeLockMinutes = (cur >= 30 && cur <= 360) ? cur : 60;
+      }
+      saveSettings();
+      syncSettingsUI();
+      if (continuousState.active && !continuousState.paused) {
+        acquireScreenWakeLock(true);
+      }
+    }
+
+    function handleWakeLockSliderInput(rawVal) {
+      const val = Math.max(0, Math.min(390, parseInt(rawVal, 10) || 0));
+      settings.wakeLockMinutes = val;
+      saveSettings();
+      syncSettingsUI();
+      if (continuousState.active && !continuousState.paused) {
+        acquireScreenWakeLock(true);
+      }
+    }
+
     function syncSettingsUI() {
       const geminiBtn = document.getElementById('engineGeminiBtn');
       const webBtn = document.getElementById('engineWebBtn');
@@ -2483,6 +2660,27 @@
           btn.className = 'fontsize-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
         }
       });
+
+      const wakeMins = Number(settings.wakeLockMinutes ?? 60);
+      const wakeBadge = document.getElementById('wakeLockValueBadge');
+      const wakeSlider = document.getElementById('wakeLockSlider');
+      const wakeOffBtn = document.getElementById('wakeLockOffBtn');
+      const wakeTimerBtn = document.getElementById('wakeLockTimerBtn');
+      const wakeInfBtn = document.getElementById('wakeLockInfBtn');
+
+      if (wakeBadge) {
+        wakeBadge.textContent = formatWakeLockLabel(wakeMins);
+      }
+      if (wakeSlider) {
+        wakeSlider.value = String(wakeMins);
+      }
+      if (wakeOffBtn && wakeTimerBtn && wakeInfBtn) {
+        const activeBtnClass = 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors';
+        const inactiveBtnClass = 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
+        wakeOffBtn.className = wakeMins <= 0 ? activeBtnClass : inactiveBtnClass;
+        wakeTimerBtn.className = (wakeMins > 0 && wakeMins < 390) ? activeBtnClass : inactiveBtnClass;
+        wakeInfBtn.className = wakeMins >= 390 ? activeBtnClass : inactiveBtnClass;
+      }
 
       const keyInput = document.getElementById('geminiApiKeyInput');
       const statusBadge = document.getElementById('geminiKeyStatusBadge');
