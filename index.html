@@ -829,15 +829,15 @@
     let sharedAudio = null;
     let keepAliveAudio = null;
     let keepAliveUrl = null;
-    let activeUtterance = null;
-    let currentPlayAbort = null;
-    const ttsAudioCache = new Map();
-    const cachedAudioKeys = new Set();
-
-    // Kokoro AI local TTS state
+    // Kokoro AI local TTS state (Web Worker off-main-thread + fallback)
     let kokoroTtsInstance = null;
     let kokoroLoadingPromise = null;
     let kokoroDownloadProgress = 0;
+    let kokoroWorker = null;
+    let kokoroWorkerFailed = false;
+    let kokoroMainThreadFallbackInstance = null;
+    let kokoroRequestSeq = 0;
+    const kokoroPendingRequests = new Map();
 
     function getSharedAudio() {
       if (!sharedAudio) {
@@ -959,225 +959,216 @@
     };
 
     // =========================================================================
-    // 1.5. Fullscreen Toggle (Samsung Internet / Chrome / Mobile Support)
+    // 2. Core Helpers: Fullscreen, Wake Lock, Background Play & Audio Cache
     // =========================================================================
+    const runtimeApiKey = (typeof __app_api_key !== 'undefined' ? __app_api_key : '') || '';
+    let currentPlayAbort = null;
+    let activeUtterance = null;
+
+    function getActiveGeminiApiKey() {
+      return (settings.geminiApiKey || '').trim() || runtimeApiKey;
+    }
+
+    // Fullscreen toggle (Native Fullscreen API + CSS fallback for mobile/iframe)
+    let isPseudoFullscreen = false;
+
     function isFullscreenActive() {
       return Boolean(
         document.fullscreenElement ||
         document.webkitFullscreenElement ||
-        document.mozFullScreenElement ||
-        document.msFullscreenElement
+        isPseudoFullscreen
       );
     }
 
-    async function toggleFullscreen() {
-      const docEl = document.documentElement;
-      try {
-        if (!isFullscreenActive()) {
-          if (docEl.requestFullscreen) {
-            try {
-              await docEl.requestFullscreen({ navigationUI: 'hide' });
-            } catch (e) {
-              await docEl.requestFullscreen();
-            }
-          } else if (docEl.webkitRequestFullscreen) {
-            docEl.webkitRequestFullscreen();
-          } else if (docEl.msRequestFullscreen) {
-            docEl.msRequestFullscreen();
-          } else {
-            showToast('이 브라우저에서는 전체화면을 지원하지 않습니다.');
-            return;
-          }
-        } else {
-          if (document.exitFullscreen) {
-            await document.exitFullscreen();
-          } else if (document.webkitExitFullscreen) {
-            document.webkitExitFullscreen();
-          } else if (document.msExitFullscreen) {
-            document.msExitFullscreen();
-          }
-        }
-      } catch (err) {
-        showToast('전체화면 전환을 실행할 수 없습니다.');
-      }
-      updateFullscreenUI();
-    }
-
     function updateFullscreenUI() {
-      const btn = document.getElementById('fullscreenToggleBtn');
-      const icon = document.getElementById('fullscreenIcon');
-      const cpBtn = document.getElementById('cpFullscreenToggleBtn');
-      const cpIcon = document.getElementById('cpFullscreenIcon');
       const active = isFullscreenActive();
-
       document.documentElement.classList.toggle('fullscreen-active', active);
 
-      const exitIconSvg = '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>';
-      const enterIconSvg = '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>';
+      const expandSvg = `<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>`;
+      const compressSvg = `<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>`;
 
-      if (btn && icon) {
-        if (active) {
-          btn.className = 'p-2 sm:p-2.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors touch-manipulation shrink-0';
-          btn.title = '전체화면 끄기';
-          btn.setAttribute('aria-label', '전체화면 끄기');
-          icon.innerHTML = exitIconSvg;
-        } else {
-          btn.className = 'p-2 sm:p-2.5 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors touch-manipulation shrink-0';
-          btn.title = '전체화면 켜기';
-          btn.setAttribute('aria-label', '전체화면 켜기');
-          icon.innerHTML = enterIconSvg;
-        }
+      const mainBtn = document.getElementById('fullscreenToggleBtn');
+      const mainIcon = document.getElementById('fullscreenIcon');
+      if (mainBtn && mainIcon) {
+        mainIcon.innerHTML = active ? compressSvg : expandSvg;
+        mainBtn.title = active ? '전체화면 끄기' : '전체화면 켜기';
+        mainBtn.setAttribute('aria-label', mainBtn.title);
+        mainBtn.className = active
+          ? 'p-2 sm:p-2.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white transition-colors touch-manipulation shrink-0'
+          : 'p-2 sm:p-2.5 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors touch-manipulation shrink-0';
       }
 
+      const cpBtn = document.getElementById('cpFullscreenToggleBtn');
+      const cpIcon = document.getElementById('cpFullscreenIcon');
       if (cpBtn && cpIcon) {
-        if (active) {
-          cpBtn.className = 'p-1.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors touch-manipulation shrink-0';
-          cpBtn.title = '전체화면 끄기';
-          cpBtn.setAttribute('aria-label', '전체화면 끄기');
-          cpIcon.innerHTML = exitIconSvg;
-        } else {
-          cpBtn.className = 'p-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors touch-manipulation shrink-0';
-          cpBtn.title = '전체화면 켜기';
-          cpBtn.setAttribute('aria-label', '전체화면 켜기');
-          cpIcon.innerHTML = enterIconSvg;
+        cpIcon.innerHTML = active ? compressSvg : expandSvg;
+        cpBtn.title = active ? '전체화면 끄기' : '전체화면 켜기';
+        cpBtn.setAttribute('aria-label', cpBtn.title);
+        cpBtn.className = active
+          ? 'p-1.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white transition-colors touch-manipulation shrink-0'
+          : 'p-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors touch-manipulation shrink-0';
+      }
+    }
+
+    async function toggleFullscreen() {
+      const currentlyActive = isFullscreenActive();
+      const docEl = document.documentElement;
+
+      if (!currentlyActive) {
+        try {
+          if (docEl.requestFullscreen) {
+            await docEl.requestFullscreen();
+          } else if (docEl.webkitRequestFullscreen) {
+            await docEl.webkitRequestFullscreen();
+          } else {
+            isPseudoFullscreen = true;
+          }
+        } catch (err) {
+          isPseudoFullscreen = true;
+        }
+      } else {
+        isPseudoFullscreen = false;
+        try {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+            await document.webkitExitFullscreen();
+          }
+        } catch (err) {
+          // Ignore exit errors
         }
       }
+
+      updateFullscreenUI();
     }
 
     document.addEventListener('fullscreenchange', updateFullscreenUI);
     document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
 
-    // =========================================================================
-    // 1.6. Screen Wake Lock (Prevent Display Sleep During Continuous Play)
-    // =========================================================================
+    // Screen Wake Lock & Background Playback UI Helpers
     let wakeLockSentinel = null;
-    let wakeLockExpiryTimer = null;
-    let wakeLockExpiresAt = null;
-    let wakeLockActiveFlag = false;
+    let wakeLockExpireTimer = null;
 
-    function formatWakeLockLabel(minutes) {
-      const mins = Number(minutes ?? 0);
-      if (mins <= 0) return '없음';
-      if (mins >= 390) return '무한';
-      const hrs = Math.floor(mins / 60);
-      const rem = mins % 60;
-      if (hrs > 0 && rem > 0) return `${hrs}시간 ${rem}분`;
-      if (hrs > 0) return `${hrs}시간`;
-      return `${rem}분`;
+    function formatWakeLockLabel(mins) {
+      const val = Number(mins || 0);
+      if (val <= 0) return '꺼짐';
+      if (val >= 390) return '무한 유지';
+      const h = Math.floor(val / 60);
+      const m = val % 60;
+      if (h > 0 && m > 0) return `${h}시간 ${m}분`;
+      if (h > 0) return `${h}시간`;
+      return `${m}분`;
+    }
+
+    async function acquireScreenWakeLock(mins) {
+      if (wakeLockExpireTimer) {
+        clearTimeout(wakeLockExpireTimer);
+        wakeLockExpireTimer = null;
+      }
+
+      const val = Number(mins ?? settings.wakeLockMinutes ?? 0);
+      if (val <= 0) {
+        await releaseScreenWakeLock();
+        updateContinuousWakeLockBadge();
+        return;
+      }
+
+      try {
+        if ('wakeLock' in navigator && !wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel.addEventListener('release', () => {
+            wakeLockSentinel = null;
+          });
+        }
+      } catch (err) {
+        // Wake Lock may be restricted on some browsers/battery-saver modes
+      }
+
+      if (val < 390) {
+        wakeLockExpireTimer = setTimeout(() => {
+          releaseScreenWakeLock();
+          updateContinuousWakeLockBadge();
+        }, val * 60 * 1000);
+      }
+
+      updateContinuousWakeLockBadge();
+    }
+
+    async function releaseScreenWakeLock() {
+      if (wakeLockExpireTimer) {
+        clearTimeout(wakeLockExpireTimer);
+        wakeLockExpireTimer = null;
+      }
+      if (wakeLockSentinel) {
+        try {
+          await wakeLockSentinel.release();
+        } catch (err) {}
+        wakeLockSentinel = null;
+      }
     }
 
     function updateContinuousWakeLockBadge() {
       const badge = document.getElementById('cpWakeLockBadge');
       if (!badge) return;
-      const wakeMins = Number(settings.wakeLockMinutes ?? 60);
-
-      if (wakeMins <= 0) {
-        badge.textContent = '화면유지 꺼짐';
-        badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-400 border border-zinc-800 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
-      } else {
+      const mins = Number(settings.wakeLockMinutes ?? 60);
+      if (mins > 0) {
         badge.textContent = '화면유지중';
         badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
+      } else {
+        badge.textContent = '화면유지 꺼짐';
+        badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-400 border border-zinc-800 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
       }
     }
 
     function updateContinuousBackgroundBadge() {
       const badge = document.getElementById('cpBackgroundPlayBadge');
       if (!badge) return;
-      const isSupportedAndEnabled = Boolean(settings.backgroundPlay) && settings.ttsEngine !== 'webspeech';
-      badge.classList.toggle('hidden', !isSupportedAndEnabled);
+      const canBackground = Boolean(settings.backgroundPlay) && settings.ttsEngine !== 'webspeech';
+      badge.classList.toggle('hidden', !canBackground);
     }
 
-    async function requestWakeLockSentinel() {
-      if (!('wakeLock' in navigator)) return;
-      try {
-        if (wakeLockSentinel && !wakeLockSentinel.released) return;
-        wakeLockSentinel = await navigator.wakeLock.request('screen');
-        wakeLockSentinel.addEventListener('release', () => {
-          wakeLockSentinel = null;
-        });
-      } catch (err) {
-        // Ignore browser restriction errors if battery saver or backgrounded
-      }
-    }
-
-    async function acquireScreenWakeLock(minutes) {
-      await releaseScreenWakeLock();
-      const mins = Number(minutes ?? 0);
-      if (mins <= 0) return;
-
-      wakeLockActiveFlag = true;
-      await requestWakeLockSentinel();
-
-      if (mins < 390) {
-        const ms = mins * 60 * 1000;
-        wakeLockExpiresAt = Date.now() + ms;
-        wakeLockExpiryTimer = setTimeout(async () => {
-          await releaseScreenWakeLock();
-          if (continuousState.active) {
-            showToast('설정한 화면 꺼짐 방지 시간이 종료되었습니다.');
-          }
-        }, ms);
-      } else {
-        wakeLockExpiresAt = null;
-      }
-    }
-
-    async function releaseScreenWakeLock() {
-      wakeLockActiveFlag = false;
-      wakeLockExpiresAt = null;
-      if (wakeLockExpiryTimer) {
-        clearTimeout(wakeLockExpiryTimer);
-        wakeLockExpiryTimer = null;
-      }
-      if (wakeLockSentinel) {
-        try {
-          await wakeLockSentinel.release();
-        } catch (e) {}
-        wakeLockSentinel = null;
-      }
-    }
-
-    document.addEventListener('visibilitychange', async () => {
-      if (document.visibilityState === 'visible') {
-        if (continuousState.active && !continuousState.paused && wakeLockActiveFlag) {
-          if (!wakeLockExpiresAt || Date.now() < wakeLockExpiresAt) {
-            await requestWakeLockSentinel();
-          }
-        }
-      } else if (document.visibilityState === 'hidden') {
-        if (!settings.backgroundPlay || settings.ttsEngine === 'webspeech') {
+    function toggleBackgroundPlaySetting(enabled) {
+      settings.backgroundPlay = Boolean(enabled);
+      saveSettings();
+      syncSettingsUI();
+      if (continuousState.active) {
+        updateContinuousModalUI();
+        if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech' && !continuousState.paused) {
+          startBackgroundAudioKeepAlive();
+        } else {
           stopBackgroundAudioKeepAlive(false);
         }
       }
-    });
-
-    function handleWakeLockSliderInput(rawValue) {
-      const mins = Math.max(0, Math.min(390, Number(rawValue) || 0));
-      settings.wakeLockMinutes = mins;
-      saveSettings();
-      syncSettingsUI();
-      updateContinuousWakeLockBadge();
-
-      if (continuousState.active && !continuousState.paused) {
-        if (mins > 0) {
-          acquireScreenWakeLock(mins);
-        } else {
-          releaseScreenWakeLock();
-        }
-      }
+      showToast(settings.backgroundPlay ? '백그라운드 재생이 켜졌습니다.' : '백그라운드 재생이 꺼졌습니다.');
     }
 
     function setWakeLockMode(mode) {
-      let targetMins = 60;
       if (mode === 'off') {
-        targetMins = 0;
+        settings.wakeLockMinutes = 0;
       } else if (mode === 'infinite') {
-        targetMins = 390;
+        settings.wakeLockMinutes = 390;
       } else {
-        const cur = Number(settings.wakeLockMinutes ?? 60);
-        targetMins = (cur > 0 && cur < 390) ? cur : 60;
+        const cur = Number(settings.wakeLockMinutes || 0);
+        settings.wakeLockMinutes = (cur > 0 && cur < 390) ? cur : 60;
       }
-      handleWakeLockSliderInput(targetMins);
+      saveSettings();
+      syncSettingsUI();
+      if (continuousState.active && !continuousState.paused) {
+        acquireScreenWakeLock(settings.wakeLockMinutes);
+      } else {
+        updateContinuousWakeLockBadge();
+      }
+    }
+
+    function handleWakeLockSliderInput(val) {
+      settings.wakeLockMinutes = Number(val);
+      saveSettings();
+      syncSettingsUI();
+      if (continuousState.active && !continuousState.paused) {
+        acquireScreenWakeLock(settings.wakeLockMinutes);
+      } else {
+        updateContinuousWakeLockBadge();
+      }
     }
 
     function openWakeLockSettings() {
@@ -1186,10 +1177,8 @@
         const section = document.getElementById('wakeLockSettingsSection');
         if (section) {
           section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          section.classList.add('ring-2', 'ring-emerald-500/70', 'bg-emerald-950/20', 'px-2.5', 'pb-2.5');
-          setTimeout(() => {
-            section.classList.remove('ring-2', 'ring-emerald-500/70', 'bg-emerald-950/20', 'px-2.5', 'pb-2.5');
-          }, 1600);
+          section.classList.add('ring-2', 'ring-emerald-500/60');
+          setTimeout(() => section.classList.remove('ring-2', 'ring-emerald-500/60'), 1400);
         }
       }, 60);
     }
@@ -1200,407 +1189,162 @@
         const section = document.getElementById('backgroundPlaySettingsSection');
         if (section) {
           section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          section.classList.add('ring-2', 'ring-sky-500/70', 'bg-sky-950/20', 'px-2.5', 'pb-2.5');
-          setTimeout(() => {
-            section.classList.remove('ring-2', 'ring-sky-500/70', 'bg-sky-950/20', 'px-2.5', 'pb-2.5');
-          }, 1600);
+          section.classList.add('ring-2', 'ring-sky-500/60');
+          setTimeout(() => section.classList.remove('ring-2', 'ring-sky-500/60'), 1400);
         }
       }, 60);
     }
 
-    function toggleBackgroundPlaySetting(enabled) {
-      settings.backgroundPlay = Boolean(enabled);
-      saveSettings();
-      syncSettingsUI();
-      updateContinuousBackgroundBadge();
-      updateMediaSessionMetadata();
+    // Permanent Audio Cache (Memory Map + IndexedDB)
+    const TTS_DB_NAME = 'ts_note_tts_cache_db';
+    const TTS_STORE_NAME = 'audio_blobs';
+    const ttsAudioCache = new Map();
+    const persistedCacheKeys = new Set();
 
-      if (continuousState.active && !continuousState.paused) {
-        if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
-          startBackgroundAudioKeepAlive();
-        } else {
-          stopBackgroundAudioKeepAlive(false);
-        }
+    function getCacheKey(text, engine = settings.ttsEngine, voice = null) {
+      const normalized = String(text || '').trim().toLowerCase();
+      if (!normalized) return '';
+      if (engine === 'gemini') {
+        const v = voice || settings.voice || 'Zephyr';
+        return `gemini:${v}:${normalized}`;
       }
-      showToast(settings.backgroundPlay ? '백그라운드 재생이 켜졌습니다.' : '백그라운드 재생이 꺼졌습니다.');
+      if (engine === 'kokoro') {
+        const v = voice || settings.kokoroVoice || 'af_heart';
+        return `kokoro:${v}:${normalized}`;
+      }
+      return '';
     }
 
-    // =========================================================================
-    // 1.7. Permanent IndexedDB Storage for TTS Audio Cache
-    // =========================================================================
-    const TTS_DB_NAME = 'ts_note_tts_cache_v1';
-    const TTS_STORE_NAME = 'audio_blobs';
-    let ttsDbPromise = null;
+    function isSentenceAudioCached(text) {
+      if (settings.ttsEngine !== 'gemini' && settings.ttsEngine !== 'kokoro') return false;
+      const key = getCacheKey(text, settings.ttsEngine);
+      return Boolean(key && (ttsAudioCache.has(key) || persistedCacheKeys.has(key)));
+    }
 
     function openTTSCacheDB() {
-      if (!('indexedDB' in window)) return Promise.resolve(null);
-      if (ttsDbPromise) return ttsDbPromise;
-      ttsDbPromise = new Promise((resolve) => {
-        try {
-          const req = indexedDB.open(TTS_DB_NAME, 1);
-          req.onupgradeneeded = (e) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains(TTS_STORE_NAME)) {
-              db.createObjectStore(TTS_STORE_NAME, { keyPath: 'key' });
-            }
-          };
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => resolve(null);
-        } catch (err) {
-          resolve(null);
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) {
+          reject(new Error('IndexedDB not supported'));
+          return;
         }
+        const request = indexedDB.open(TTS_DB_NAME, 1);
+        request.onupgradeneeded = (event) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(TTS_STORE_NAME)) {
+            db.createObjectStore(TTS_STORE_NAME, { keyPath: 'key' });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
       });
-      return ttsDbPromise;
-    }
-
-    function getCacheKey(text, engine, voice) {
-      return `${engine}::${voice}::${text.trim()}`;
-    }
-
-    function isSentenceAudioCached(englishText) {
-      if (!englishText) return false;
-      if (settings.ttsEngine === 'gemini') {
-        return cachedAudioKeys.has(getCacheKey(englishText, 'gemini', settings.voice || 'Zephyr'));
-      }
-      if (settings.ttsEngine === 'kokoro') {
-        return cachedAudioKeys.has(getCacheKey(englishText, 'kokoro', settings.kokoroVoice || 'af_heart'));
-      }
-      return false;
     }
 
     async function loadCachedAudioFromDB(cacheKey) {
+      if (!cacheKey) return null;
       try {
         const db = await openTTSCacheDB();
-        if (!db) return null;
         return await new Promise((resolve) => {
           const tx = db.transaction(TTS_STORE_NAME, 'readonly');
           const store = tx.objectStore(TTS_STORE_NAME);
           const req = store.get(cacheKey);
           req.onsuccess = () => {
-            if (req.result && req.result.blob) {
-              cachedAudioKeys.add(cacheKey);
-              resolve(URL.createObjectURL(req.result.blob));
+            const record = req.result;
+            if (record && record.blob) {
+              persistedCacheKeys.add(cacheKey);
+              resolve(URL.createObjectURL(record.blob));
             } else {
               resolve(null);
             }
           };
           req.onerror = () => resolve(null);
         });
-      } catch (err) {
+      } catch (e) {
         return null;
       }
     }
 
     async function saveCachedAudioToDB(cacheKey, blob) {
+      if (!cacheKey || !blob) return;
+      persistedCacheKeys.add(cacheKey);
+      updateTTSCacheBadge();
       try {
-        cachedAudioKeys.add(cacheKey);
         const db = await openTTSCacheDB();
-        if (!db) return;
         await new Promise((resolve) => {
           const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
           const store = tx.objectStore(TTS_STORE_NAME);
-          store.put({ key: cacheKey, blob, updatedAt: Date.now() });
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
+          store.put({ key: cacheKey, blob, createdAt: Date.now() });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
         });
-        updateTTSCacheBadge();
-        renderSentences();
-      } catch (err) {
-        // Ignore storage quota errors
+      } catch (e) {
+        // Ignore quota/private mode errors
+      }
+    }
+
+    function updateTTSCacheBadge() {
+      const badge = document.getElementById('ttsCacheCountBadge');
+      if (badge) {
+        const count = Math.max(persistedCacheKeys.size, ttsAudioCache.size);
+        badge.textContent = `저장됨 ${count}개`;
       }
     }
 
     async function syncCachedAudioKeys() {
       try {
         const db = await openTTSCacheDB();
-        if (!db) return;
         await new Promise((resolve) => {
           const tx = db.transaction(TTS_STORE_NAME, 'readonly');
           const store = tx.objectStore(TTS_STORE_NAME);
           const req = store.getAllKeys();
           req.onsuccess = () => {
-            cachedAudioKeys.clear();
-            if (Array.isArray(req.result)) {
-              req.result.forEach(k => cachedAudioKeys.add(String(k)));
-            }
-            resolve(true);
+            const keys = req.result || [];
+            keys.forEach(k => persistedCacheKeys.add(String(k)));
+            resolve();
           };
-          req.onerror = () => resolve(false);
+          req.onerror = () => resolve();
         });
-        updateTTSCacheBadge();
-        renderSentences();
-      } catch (err) {
-        // Ignore
+      } catch (e) {
+        // Ignore DB read errors
       }
-    }
-
-    async function updateTTSCacheBadge() {
-      const badge = document.getElementById('ttsCacheCountBadge');
-      if (!badge) return;
-      badge.textContent = `저장됨 ${cachedAudioKeys.size}개`;
+      updateTTSCacheBadge();
+      renderSentences();
     }
 
     async function handleClearTTSCache() {
-      try {
-        ttsAudioCache.forEach(url => {
-          try { URL.revokeObjectURL(url); } catch (e) {}
-        });
-        ttsAudioCache.clear();
-        cachedAudioKeys.clear();
+      ttsAudioCache.forEach((url) => {
+        try { URL.revokeObjectURL(url); } catch (e) {}
+      });
+      ttsAudioCache.clear();
+      persistedCacheKeys.clear();
 
+      try {
         const db = await openTTSCacheDB();
-        if (db) {
-          await new Promise((resolve) => {
-            const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
-            const store = tx.objectStore(TTS_STORE_NAME);
-            store.clear();
-            tx.oncomplete = () => resolve(true);
-            tx.onerror = () => resolve(false);
-          });
-        }
-        await updateTTSCacheBadge();
-        renderSentences();
-        showToast('영구 저장된 음성 캐시를 모두 비웠습니다.');
-      } catch (err) {
-        showToast('캐시 초기화 중 오류가 발생했습니다.');
+        await new Promise((resolve) => {
+          const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
+          tx.objectStore(TTS_STORE_NAME).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (e) {}
+
+      updateTTSCacheBadge();
+      renderSentences();
+      showToast('저장된 음성 캐시가 모두 비워졌습니다.');
+    }
+
+    // Audio Encoding Helpers (PCM16 & Float32 -> WAV Blob)
+    function base64ToUint8Array(base64) {
+      const binaryString = atob(base64);
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
       }
+      return bytes;
     }
 
-    // =========================================================================
-    // 2. Gemini API Configuration (Runtime Key / User Key / Exponential Backoff)
-    // =========================================================================
-    const runtimeApiKey = "";
-    const GEMINI_TEXT_MODEL = "gemini-2.5-flash-preview-09-2025";
-    const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
-
-    function getActiveGeminiApiKey() {
-      const userKey = (settings.geminiApiKey || '').trim();
-      return userKey || runtimeApiKey;
-    }
-
-    async function fetchGeminiWithBackoff(url, payload, signal) {
-      const maxRetries = 5;
-      let delay = 1000;
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
-        try {
-          const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            signal
-          });
-          if (response.ok) {
-            return await response.json();
-          }
-          if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
-            await new Promise(r => setTimeout(r, delay));
-            delay *= 2;
-            continue;
-          }
-          const errText = await response.text().catch(() => '');
-          throw new Error(`API Error ${response.status}: ${errText}`);
-        } catch (err) {
-          if (err.name === 'AbortError') throw err;
-          if (attempt === maxRetries) throw err;
-          await new Promise(r => setTimeout(r, delay));
-          delay *= 2;
-        }
-      }
-    }
-
-    function isValidKoreanTranslation(text) {
-      if (!text || typeof text !== 'string') return false;
-      const trimmed = text.trim();
-      if (!trimmed || trimmed === '(번역 없음)' || trimmed === '번역 없음') return false;
-      return /[가-힣]/.test(trimmed);
-    }
-
-    async function translateEnglishToKorean(englishText) {
-      const activeKey = getActiveGeminiApiKey();
-      if (!activeKey) {
-        return '(API 키 미설정 - 설정에서 Gemini API 키를 입력하세요)';
-      }
-
-      const cleanEnglish = englishText.replace(/\s+/g, ' ').trim();
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${activeKey}`;
-
-      const payload = {
-        contents: [{
-          parts: [{
-            text: `Translate the following English TOEIC Speaking sentence into natural, polite Korean. Output ONLY the Korean translation.\n\nEnglish: "${cleanEnglish}"`
-          }]
-        }],
-        generationConfig: {
-          temperature: 0.1
-        }
-      };
-
-      const data = await fetchGeminiWithBackoff(url, payload);
-      const translated = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (!isValidKoreanTranslation(translated)) {
-        throw new Error('Empty or invalid Korean translation returned');
-      }
-      return translated.replace(/^["']|["']$/g, '').trim();
-    }
-
-    // Grammar check state & Gemini analyzer
-    let currentGrammarContext = {
-      mode: 'modal', // 'modal' | 'card'
-      sentenceId: null,
-      correctedText: ''
-    };
-
-    async function checkEnglishGrammarWithGemini(englishText) {
-      const activeKey = getActiveGeminiApiKey();
-      if (!activeKey) {
-        throw new Error('NO_API_KEY');
-      }
-      const cleanEnglish = englishText.replace(/\s+/g, ' ').trim();
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${activeKey}`;
-
-      const payload = {
-        contents: [{
-          parts: [{
-            text: `You are an expert TOEIC Speaking tutor. Analyze the following English sentence for grammar, spelling, punctuation, and natural native-speaker phrasing.\n\nSentence: "${cleanEnglish}"`
-          }]
-        }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              isNatural: { type: "BOOLEAN" },
-              corrected: { type: "STRING" },
-              feedbackKo: { type: "STRING" },
-              changesKo: {
-                type: "ARRAY",
-                items: { type: "STRING" }
-              }
-            },
-            required: ["isNatural", "corrected", "feedbackKo", "changesKo"]
-          }
-        }
-      };
-
-      const data = await fetchGeminiWithBackoff(url, payload);
-      const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (!rawJson) throw new Error('Empty grammar response');
-      return JSON.parse(rawJson);
-    }
-
-    async function openGrammarCheckFromModal() {
-      const engInput = document.getElementById('englishInput');
-      const english = engInput.value.trim();
-      if (!english) {
-        showToast('검사할 영어 문장을 먼저 입력해주세요.');
-        engInput.focus();
-        return;
-      }
-      currentGrammarContext = { mode: 'modal', sentenceId: null, correctedText: '' };
-      await runGrammarCheckModal(english);
-    }
-
-    async function openGrammarCheckForSentence(id) {
-      const sentence = sentences.find(s => s.id === id);
-      if (!sentence) return;
-      currentGrammarContext = { mode: 'card', sentenceId: id, correctedText: '' };
-      await runGrammarCheckModal(sentence.english);
-    }
-
-    async function runGrammarCheckModal(englishText) {
-      const modal = document.getElementById('grammarModal');
-      const loadingEl = document.getElementById('grammarLoading');
-      const contentEl = document.getElementById('grammarResultContent');
-
-      modal.classList.remove('hidden');
-      loadingEl.classList.remove('hidden');
-      contentEl.classList.add('hidden');
-
-      try {
-        const result = await checkEnglishGrammarWithGemini(englishText);
-        currentGrammarContext.correctedText = (result.corrected || englishText).trim();
-
-        const badge = document.getElementById('grammarStatusBadge');
-        if (result.isNatural && currentGrammarContext.correctedText.toLowerCase() === englishText.toLowerCase()) {
-          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-          badge.textContent = '✓ 문법과 표현이 자연스럽습니다';
-        } else {
-          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
-          badge.textContent = '✎ 더 자연스러운 표현 제안';
-        }
-
-        document.getElementById('grammarOriginalText').textContent = englishText;
-        document.getElementById('grammarCorrectedText').textContent = currentGrammarContext.correctedText;
-        document.getElementById('grammarFeedbackText').textContent = result.feedbackKo || '';
-
-        const changesList = document.getElementById('grammarChangesList');
-        changesList.innerHTML = '';
-        if (Array.isArray(result.changesKo) && result.changesKo.length > 0) {
-          result.changesKo.forEach(item => {
-            const li = document.createElement('li');
-            li.textContent = item;
-            changesList.appendChild(li);
-          });
-          changesList.classList.remove('hidden');
-        } else {
-          changesList.classList.add('hidden');
-        }
-
-        const applyBtn = document.getElementById('applyGrammarBtn');
-        if (currentGrammarContext.correctedText === englishText) {
-          applyBtn.textContent = '확인 완료';
-        } else {
-          applyBtn.textContent = '교정 문장으로 적용하기';
-        }
-
-        loadingEl.classList.add('hidden');
-        contentEl.classList.remove('hidden');
-      } catch (err) {
-        closeGrammarModal();
-        if (err.message === 'NO_API_KEY') {
-          showToast('설정에서 Gemini API 키를 먼저 입력해주세요.');
-        } else {
-          showToast('AI 문법검사 중 오류가 발생했습니다. 다시 시도해주세요.');
-        }
-      }
-    }
-
-    function closeGrammarModal() {
-      document.getElementById('grammarModal').classList.add('hidden');
-    }
-
-    function applyGrammarCorrection() {
-      const corrected = currentGrammarContext.correctedText;
-      if (!corrected) {
-        closeGrammarModal();
-        return;
-      }
-
-      if (currentGrammarContext.mode === 'modal') {
-        const engInput = document.getElementById('englishInput');
-        engInput.value = corrected;
-        showToast('교정된 영어 문장이 입력창에 적용되었습니다.');
-      } else if (currentGrammarContext.mode === 'card' && currentGrammarContext.sentenceId) {
-        const idx = sentences.findIndex(s => s.id === currentGrammarContext.sentenceId);
-        if (idx !== -1) {
-          sentences[idx].english = corrected;
-          saveSentences();
-          renderSentences();
-          showToast('교정된 문장으로 저장되었습니다.');
-        }
-      }
-      closeGrammarModal();
-    }
-
-    // =========================================================================
-    // 3. PCM16 to WAV Conversion for Gemini & Kokoro TTS Playback
-    // =========================================================================
-    function pcm16ToWavBlob(pcmInt16Array, sampleRate = 24000) {
-      const numChannels = 1;
-      const bytesPerSample = 2;
-      const dataLength = pcmInt16Array.byteLength;
+    function pcm16ToWavBlob(int16Array, sampleRate = 24000) {
+      const dataLength = int16Array.byteLength;
       const buffer = new ArrayBuffer(44 + dataLength);
       const view = new DataView(buffer);
 
@@ -1616,17 +1360,17 @@
       writeStr(12, 'fmt ');
       view.setUint32(16, 16, true);
       view.setUint16(20, 1, true);
-      view.setUint16(22, numChannels, true);
+      view.setUint16(22, 1, true);
       view.setUint32(24, sampleRate, true);
-      view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
-      view.setUint16(32, numChannels * bytesPerSample, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
       view.setUint16(34, 16, true);
       writeStr(36, 'data');
       view.setUint32(40, dataLength, true);
 
-      const pcmBytes = new Uint8Array(pcmInt16Array.buffer, pcmInt16Array.byteOffset, pcmInt16Array.byteLength);
-      new Uint8Array(buffer, 44).set(pcmBytes);
-
+      new Uint8Array(buffer, 44).set(
+        new Uint8Array(int16Array.buffer, int16Array.byteOffset, int16Array.byteLength)
+      );
       return new Blob([buffer], { type: 'audio/wav' });
     }
 
@@ -1639,19 +1383,52 @@
       return pcm16ToWavBlob(pcm16, sampleRate);
     }
 
-    function base64PcmToWavBlob(base64Data, sampleRate = 24000) {
-      const binaryString = atob(base64Data);
-      const len = binaryString.length;
-      const pcmBytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) {
-        pcmBytes[i] = binaryString.charCodeAt(i);
-      }
-      const pcm16 = new Int16Array(pcmBytes.buffer);
-      return pcm16ToWavBlob(pcm16, sampleRate);
+    // =========================================================================
+    // 3. Gemini AI Services (Translation, Grammar Check & Native Voice TTS)
+    // =========================================================================
+    const GEMINI_TEXT_MODEL = 'gemini-2.5-flash';
+    const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+
+    function isValidKoreanTranslation(text) {
+      const cleaned = String(text || '').trim();
+      if (!cleaned || cleaned === '(번역 없음)' || cleaned === '(한글 번역 없음)') return false;
+      return /[가-힣]/.test(cleaned);
     }
 
-    async function fetchGeminiTTSAudioUrl(text, signal) {
-      const cacheKey = getCacheKey(text, 'gemini', settings.voice);
+    async function translateEnglishToKorean(englishText) {
+      const apiKey = getActiveGeminiApiKey();
+      if (!apiKey) {
+        throw new Error('NO_API_KEY');
+      }
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const prompt = `Translate the following TOEIC Speaking English sentence into natural, polite Korean. Output ONLY the Korean translation without quotes or explanations.\n\nEnglish: ${englishText}`;
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2 }
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error(`HTTP_${res.status}`);
+      }
+
+      const data = await res.json();
+      const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleaned = candidateText.replace(/^["']|["']$/g, '').trim();
+      if (!cleaned) {
+        throw new Error('EMPTY_TRANSLATION');
+      }
+      return cleaned;
+    }
+
+    async function fetchGeminiTTSAudioUrl(text, abortSignal) {
+      const voice = settings.voice || 'Zephyr';
+      const cacheKey = getCacheKey(text, 'gemini', voice);
       if (ttsAudioCache.has(cacheKey)) {
         return ttsAudioCache.get(cacheKey);
       }
@@ -1662,51 +1439,198 @@
         return persistedUrl;
       }
 
-      const activeKey = getActiveGeminiApiKey();
-      if (!activeKey) {
+      const apiKey = getActiveGeminiApiKey();
+      if (!apiKey) {
         throw new Error('NO_API_KEY');
       }
 
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${activeKey}`;
-      const payload = {
-        contents: [{
-          parts: [{
-            text: `Read the following English sentence clearly in a natural American accent at a steady pace for a language learner:\n"${text}"`
-          }]
-        }],
-        generationConfig: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName: settings.voice || 'Zephyr'
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        signal: abortSignal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: `Read the following English sentence clearly with natural American English pronunciation and intonation for TOEIC Speaking practice:\n${text}`
+            }]
+          }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: voice }
               }
             }
           }
-        }
-      };
+        })
+      });
 
-      const data = await fetchGeminiWithBackoff(url, payload, signal);
-      const inlineData = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inlineData || !inlineData.data) {
-        throw new Error('No audio returned from Gemini TTS');
+      if (!res.ok) {
+        throw new Error(`HTTP_${res.status}`);
       }
 
-      let sampleRate = 24000;
-      const rateMatch = inlineData.mimeType && inlineData.mimeType.match(/rate=(\d+)/);
-      if (rateMatch) {
-        sampleRate = parseInt(rateMatch[1], 10);
+      const data = await res.json();
+      const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData && p.inlineData.data);
+      if (!part) {
+        throw new Error('NO_AUDIO_DATA');
       }
 
-      const wavBlob = base64PcmToWavBlob(inlineData.data, sampleRate);
+      const mimeType = part.inlineData.mimeType || '';
+      const rateMatch = mimeType.match(/rate=(\d+)/i);
+      const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+      const rawBytes = base64ToUint8Array(part.inlineData.data);
+
+      let wavBlob;
+      if (mimeType.includes('wav')) {
+        wavBlob = new Blob([rawBytes], { type: 'audio/wav' });
+      } else {
+        const int16 = new Int16Array(rawBytes.buffer, rawBytes.byteOffset, Math.floor(rawBytes.byteLength / 2));
+        wavBlob = pcm16ToWavBlob(int16, sampleRate);
+      }
+
       const blobUrl = URL.createObjectURL(wavBlob);
       ttsAudioCache.set(cacheKey, blobUrl);
       saveCachedAudioToDB(cacheKey, wavBlob);
       return blobUrl;
     }
 
+    // AI Grammar Check Modal & Handlers
+    let latestGrammarCorrection = '';
+    let grammarTargetSentenceId = null;
+
+    function openGrammarCheckFromModal() {
+      const engInput = document.getElementById('englishInput');
+      const text = (engInput ? engInput.value : '').trim();
+      if (!text) {
+        showToast('검사할 영어 문장을 먼저 입력해주세요.');
+        if (engInput) engInput.focus();
+        return;
+      }
+      grammarTargetSentenceId = null;
+      runGrammarCheck(text);
+    }
+
+    function openGrammarCheckForSentence(id) {
+      const target = sentences.find(s => s.id === id);
+      if (!target) return;
+      grammarTargetSentenceId = id;
+      runGrammarCheck(target.english);
+    }
+
+    async function runGrammarCheck(text) {
+      const apiKey = getActiveGeminiApiKey();
+      if (!apiKey) {
+        showToast('설정에서 Gemini API 키를 먼저 연동해주세요.');
+        return;
+      }
+
+      const modal = document.getElementById('grammarModal');
+      const loadingEl = document.getElementById('grammarLoading');
+      const contentEl = document.getElementById('grammarResultContent');
+      const statusBadge = document.getElementById('grammarStatusBadge');
+      const origEl = document.getElementById('grammarOriginalText');
+      const corrEl = document.getElementById('grammarCorrectedText');
+      const feedbackEl = document.getElementById('grammarFeedbackText');
+      const changesList = document.getElementById('grammarChangesList');
+      const applyBtn = document.getElementById('applyGrammarBtn');
+
+      modal.classList.remove('hidden');
+      loadingEl.classList.remove('hidden');
+      contentEl.classList.add('hidden');
+
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const prompt = `You are a TOEIC Speaking tutor for Korean learners. Check the grammar and naturalness of this English sentence and respond strictly in JSON with keys:
+- "isNatural": boolean
+- "corrected": string (most natural, high-scoring TOEIC Speaking version)
+- "feedback": string (concise explanation in Korean)
+- "changes": array of strings (specific corrections in Korean, empty if already natural)
+
+Sentence: "${text}"`;
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.2,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+
+        if (!res.ok) throw new Error(`HTTP_${res.status}`);
+
+        const data = await res.json();
+        const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const parsed = JSON.parse(rawJson);
+
+        latestGrammarCorrection = String(parsed.corrected || text).trim();
+        origEl.textContent = text;
+        corrEl.textContent = latestGrammarCorrection;
+        feedbackEl.textContent = String(parsed.feedback || '검사가 완료되었습니다.').trim();
+
+        const isSame = latestGrammarCorrection.toLowerCase() === text.toLowerCase();
+        if (parsed.isNatural && isSame) {
+          statusBadge.textContent = '✓ 자연스럽고 정확한 문장입니다';
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          applyBtn.classList.add('hidden');
+        } else {
+          statusBadge.textContent = '✨ 더 자연스러운 표현 제안';
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30';
+          applyBtn.classList.remove('hidden');
+        }
+
+        const changes = Array.isArray(parsed.changes) ? parsed.changes.filter(Boolean) : [];
+        if (changes.length > 0) {
+          changesList.innerHTML = changes.map(c => `<li>${escapeHtml(c)}</li>`).join('');
+          changesList.classList.remove('hidden');
+        } else {
+          changesList.innerHTML = '';
+          changesList.classList.add('hidden');
+        }
+
+        loadingEl.classList.add('hidden');
+        contentEl.classList.remove('hidden');
+      } catch (err) {
+        closeGrammarModal();
+        showToast('AI 문법검사 중 오류가 발생했습니다. 네트워크나 API 키를 확인해주세요.');
+      }
+    }
+
+    function closeGrammarModal() {
+      document.getElementById('grammarModal').classList.add('hidden');
+    }
+
+    function applyGrammarCorrection() {
+      if (!latestGrammarCorrection) {
+        closeGrammarModal();
+        return;
+      }
+
+      if (grammarTargetSentenceId) {
+        const idx = sentences.findIndex(s => s.id === grammarTargetSentenceId);
+        if (idx !== -1) {
+          sentences[idx] = { ...sentences[idx], english: latestGrammarCorrection };
+          saveSentences();
+          renderSentences();
+          showToast('교정된 영어 문장이 적용되었습니다.');
+        }
+      } else {
+        const engInput = document.getElementById('englishInput');
+        if (engInput) {
+          engInput.value = latestGrammarCorrection;
+        }
+        showToast('입력창에 교정 문장이 반영되었습니다.');
+      }
+
+      closeGrammarModal();
+    }
+
     // =========================================================================
-    // 3.5. Kokoro-82M Free Local AI Engine (Browser WASM Inference + Caching)
+    // 3.5. Kokoro-82M Free Local AI Engine (Web Worker Inference + Caching)
     // =========================================================================
     function updateKokoroProgressUI(percent, label) {
       kokoroDownloadProgress = Math.max(0, Math.min(100, Math.round(percent)));
@@ -1721,41 +1645,228 @@
       if (barEl) barEl.style.width = `${kokoroDownloadProgress}%`;
     }
 
+    function markKokoroReadyState() {
+      kokoroTtsInstance = true;
+      settings.kokoroDownloaded = true;
+      saveSettings();
+      updateKokoroProgressUI(100, 'Kokoro AI 준비 완료!');
+      syncSettingsUI();
+      // Only re-render cards when no spinner is actively rotating so the spinner angle doesn't reset
+      if (!loadingSentenceId) {
+        renderSentences();
+      }
+    }
+
+    function getKokoroWorker() {
+      if (kokoroWorkerFailed) return null;
+      if (kokoroWorker) return kokoroWorker;
+
+      try {
+        const workerLines = [
+          'let ttsInstance = null;',
+          'let initPromise = null;',
+          '',
+          'function encodeFloat32ToWavBuffer(float32Array, sampleRate) {',
+          '  const pcm16 = new Int16Array(float32Array.length);',
+          '  for (let i = 0; i < float32Array.length; i++) {',
+          '    const s = Math.max(-1, Math.min(1, float32Array[i]));',
+          '    pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;',
+          '  }',
+          '  const dataLength = pcm16.byteLength;',
+          '  const buffer = new ArrayBuffer(44 + dataLength);',
+          '  const view = new DataView(buffer);',
+          '  const writeStr = (offset, str) => {',
+          '    for (let i = 0; i < str.length; i++) {',
+          '      view.setUint8(offset + i, str.charCodeAt(i));',
+          '    }',
+          '  };',
+          '  writeStr(0, "RIFF");',
+          '  view.setUint32(4, 36 + dataLength, true);',
+          '  writeStr(8, "WAVE");',
+          '  writeStr(12, "fmt ");',
+          '  view.setUint32(16, 16, true);',
+          '  view.setUint16(20, 1, true);',
+          '  view.setUint16(22, 1, true);',
+          '  view.setUint32(24, sampleRate, true);',
+          '  view.setUint32(28, sampleRate * 2, true);',
+          '  view.setUint16(32, 2, true);',
+          '  view.setUint16(34, 16, true);',
+          '  writeStr(36, "data");',
+          '  view.setUint32(40, dataLength, true);',
+          '  new Uint8Array(buffer, 44).set(new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength));',
+          '  return buffer;',
+          '}',
+          '',
+          'async function ensureTTS() {',
+          '  if (ttsInstance) return ttsInstance;',
+          '  if (initPromise) return await initPromise;',
+          '  initPromise = (async () => {',
+          '    try {',
+          '      self.postMessage({ type: "progress", percent: 5, label: "Kokoro AI 엔진 모듈 불러오는 중..." });',
+          '      let mod;',
+          '      try {',
+          '        mod = await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm");',
+          '      } catch (e) {',
+          '        mod = await import("https://esm.sh/kokoro-js@1.2.1");',
+          '      }',
+          '      const { KokoroTTS } = mod;',
+          '      self.postMessage({ type: "progress", percent: 15, label: "Kokoro AI 모델 다운로드 중 (최초 1회 약 85MB)..." });',
+          '      const instance = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {',
+          '        dtype: "q8",',
+          '        device: "wasm",',
+          '        progress_callback: (info) => {',
+          '          if (info && typeof info.progress === "number") {',
+          '            const scaled = 15 + info.progress * 0.85;',
+          '            self.postMessage({ type: "progress", percent: scaled, label: "Kokoro AI 모델 다운로드 중..." });',
+          '          }',
+          '        }',
+          '      });',
+          '      ttsInstance = instance;',
+          '      self.postMessage({ type: "progress", percent: 100, label: "Kokoro AI 준비 완료!" });',
+          '      self.postMessage({ type: "ready" });',
+          '      return instance;',
+          '    } catch (err) {',
+          '      initPromise = null;',
+          '      throw err;',
+          '    }',
+          '  })();',
+          '  return await initPromise;',
+          '}',
+          '',
+          'self.onmessage = async (event) => {',
+          '  const msg = event.data || {};',
+          '  if (msg.type === "init") {',
+          '    try {',
+          '      await ensureTTS();',
+          '    } catch (err) {',
+          '      self.postMessage({ type: "init_error", message: String(err && err.message ? err.message : err) });',
+          '    }',
+          '  } else if (msg.type === "generate") {',
+          '    try {',
+          '      const tts = await ensureTTS();',
+          '      const rawAudio = await tts.generate(msg.text, { voice: msg.voice || "af_heart" });',
+          '      let wavBuffer = null;',
+          '      if (rawAudio && typeof rawAudio.toBlob === "function") {',
+          '        const blob = await rawAudio.toBlob();',
+          '        wavBuffer = await blob.arrayBuffer();',
+          '      } else if (rawAudio && rawAudio.audio) {',
+          '        wavBuffer = encodeFloat32ToWavBuffer(rawAudio.audio, rawAudio.sampling_rate || 24000);',
+          '      } else {',
+          '        throw new Error("Invalid Kokoro audio output");',
+          '      }',
+          '      self.postMessage({ type: "result", requestId: msg.requestId, wavBuffer }, [wavBuffer]);',
+          '    } catch (err) {',
+          '      self.postMessage({ type: "generate_error", requestId: msg.requestId, message: String(err && err.message ? err.message : err) });',
+          '    }',
+          '  }',
+          '};'
+        ];
+
+        const blob = new Blob([workerLines.join('\n')], { type: 'application/javascript' });
+        const workerUrl = URL.createObjectURL(blob);
+        const worker = new Worker(workerUrl, { type: 'module' });
+
+        worker.onmessage = (event) => {
+          const msg = event.data || {};
+          if (msg.type === 'progress') {
+            updateKokoroProgressUI(msg.percent, msg.label);
+          } else if (msg.type === 'ready') {
+            markKokoroReadyState();
+            const readyEntry = kokoroPendingRequests.get('__init__');
+            if (readyEntry) {
+              kokoroPendingRequests.delete('__init__');
+              readyEntry.resolve(true);
+            }
+          } else if (msg.type === 'init_error') {
+            kokoroLoadingPromise = null;
+            const readyEntry = kokoroPendingRequests.get('__init__');
+            if (readyEntry) {
+              kokoroPendingRequests.delete('__init__');
+              readyEntry.reject(new Error(msg.message || 'Kokoro Worker init error'));
+            }
+          } else if (msg.type === 'result') {
+            const req = kokoroPendingRequests.get(msg.requestId);
+            if (req) {
+              kokoroPendingRequests.delete(msg.requestId);
+              req.resolve(msg.wavBuffer);
+            }
+          } else if (msg.type === 'generate_error') {
+            const req = kokoroPendingRequests.get(msg.requestId);
+            if (req) {
+              kokoroPendingRequests.delete(msg.requestId);
+              req.reject(new Error(msg.message || 'Kokoro Worker generate error'));
+            }
+          }
+        };
+
+        worker.onerror = () => {
+          kokoroWorkerFailed = true;
+          kokoroWorker = null;
+          kokoroLoadingPromise = null;
+          kokoroPendingRequests.forEach((req) => {
+            req.reject(new Error('WORKER_FALLBACK'));
+          });
+          kokoroPendingRequests.clear();
+        };
+
+        kokoroWorker = worker;
+        return worker;
+      } catch (err) {
+        kokoroWorkerFailed = true;
+        return null;
+      }
+    }
+
+    async function ensureKokoroMainThreadFallback() {
+      if (kokoroMainThreadFallbackInstance) return kokoroMainThreadFallbackInstance;
+      updateKokoroProgressUI(5, 'Kokoro AI 엔진 모듈 불러오는 중...');
+      let kokoroModule;
+      try {
+        kokoroModule = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+      } catch (e) {
+        kokoroModule = await import('https://esm.sh/kokoro-js@1.2.1');
+      }
+
+      const { KokoroTTS } = kokoroModule;
+      updateKokoroProgressUI(15, 'Kokoro AI 모델 다운로드 중 (최초 1회 약 85MB)...');
+
+      const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+        dtype: 'q8',
+        device: 'wasm',
+        progress_callback: (info) => {
+          if (info && typeof info.progress === 'number') {
+            const scaled = 15 + info.progress * 0.85;
+            updateKokoroProgressUI(scaled, 'Kokoro AI 모델 다운로드 중...');
+          }
+        }
+      });
+
+      kokoroMainThreadFallbackInstance = instance;
+      markKokoroReadyState();
+      return instance;
+    }
+
     async function ensureKokoroInstance() {
-      if (kokoroTtsInstance) return kokoroTtsInstance;
+      if (kokoroTtsInstance) return true;
       if (kokoroLoadingPromise) return await kokoroLoadingPromise;
 
       kokoroLoadingPromise = (async () => {
-        try {
-          updateKokoroProgressUI(5, 'Kokoro AI 엔진 모듈 불러오는 중...');
-          let kokoroModule;
+        const worker = getKokoroWorker();
+        if (worker) {
           try {
-            kokoroModule = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
-          } catch (e) {
-            kokoroModule = await import('https://esm.sh/kokoro-js@1.2.1');
+            return await new Promise((resolve, reject) => {
+              kokoroPendingRequests.set('__init__', { resolve, reject });
+              worker.postMessage({ type: 'init' });
+            });
+          } catch (err) {
+            kokoroLoadingPromise = null;
+            if (!kokoroWorkerFailed) throw err;
           }
+        }
 
-          const { KokoroTTS } = kokoroModule;
-          updateKokoroProgressUI(15, 'Kokoro AI 모델 다운로드 중 (최초 1회 약 85MB)...');
-
-          const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-            dtype: 'q8',
-            device: 'wasm',
-            progress_callback: (info) => {
-              if (info && typeof info.progress === 'number') {
-                const scaled = 15 + info.progress * 0.85;
-                updateKokoroProgressUI(scaled, 'Kokoro AI 모델 다운로드 중...');
-              }
-            }
-          });
-
-          kokoroTtsInstance = instance;
-          settings.kokoroDownloaded = true;
-          saveSettings();
-          updateKokoroProgressUI(100, 'Kokoro AI 준비 완료!');
-          syncSettingsUI();
-          renderSentences();
-          return instance;
+        try {
+          await ensureKokoroMainThreadFallback();
+          return true;
         } catch (err) {
           kokoroLoadingPromise = null;
           throw err;
@@ -1788,19 +1899,54 @@
         return persistedUrl;
       }
 
-      const tts = await ensureKokoroInstance();
-      if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
-
-      const rawAudio = await tts.generate(text, { voice: voiceId });
       if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
       let wavBlob = null;
-      if (rawAudio && typeof rawAudio.toBlob === 'function') {
-        wavBlob = await rawAudio.toBlob();
-      } else if (rawAudio && rawAudio.audio) {
-        wavBlob = float32ToWavBlob(rawAudio.audio, rawAudio.sampling_rate || 24000);
-      } else {
-        throw new Error('Invalid Kokoro audio output');
+      const worker = getKokoroWorker();
+
+      if (worker) {
+        try {
+          const requestId = ++kokoroRequestSeq;
+          const wavBuffer = await new Promise((resolve, reject) => {
+            const onAbort = () => {
+              kokoroPendingRequests.delete(requestId);
+              reject(new DOMException('Aborted', 'AbortError'));
+            };
+            if (signal) {
+              signal.addEventListener('abort', onAbort, { once: true });
+            }
+            kokoroPendingRequests.set(requestId, {
+              resolve: (buf) => {
+                if (signal) signal.removeEventListener('abort', onAbort);
+                resolve(buf);
+              },
+              reject: (err) => {
+                if (signal) signal.removeEventListener('abort', onAbort);
+                reject(err);
+              }
+            });
+            worker.postMessage({ type: 'generate', requestId, text, voice: voiceId });
+          });
+          wavBlob = new Blob([wavBuffer], { type: 'audio/wav' });
+        } catch (err) {
+          if (err.name === 'AbortError') throw err;
+          if (!kokoroWorkerFailed) throw err;
+        }
+      }
+
+      if (!wavBlob) {
+        const tts = await ensureKokoroMainThreadFallback();
+        if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        const rawAudio = await tts.generate(text, { voice: voiceId });
+        if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+
+        if (rawAudio && typeof rawAudio.toBlob === 'function') {
+          wavBlob = await rawAudio.toBlob();
+        } else if (rawAudio && rawAudio.audio) {
+          wavBlob = float32ToWavBlob(rawAudio.audio, rawAudio.sampling_rate || 24000);
+        } else {
+          throw new Error('Invalid Kokoro audio output');
+        }
       }
 
       const blobUrl = URL.createObjectURL(wavBlob);
