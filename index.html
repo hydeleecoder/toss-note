@@ -829,6 +829,7 @@
     let sharedAudio = null;
     let keepAliveAudio = null;
     let keepAliveUrl = null;
+    let mediaSessionArtworkCache = null;
     // Kokoro AI local TTS state (Web Worker off-main-thread + fallback)
     let kokoroTtsInstance = null;
     let kokoroLoadingPromise = null;
@@ -847,15 +848,19 @@
     }
 
     /**
-     * Silent (-90dB) audio loop to retain OS media focus and prevent background throttling
-     * during inter-sentence pauses when background playback is enabled.
+     * 15-second sub-audible (18Hz, -75dB) audio loop to exceed Chromium's 5-second
+     * minimum media duration threshold so Android lockscreen/notification controls
+     * remain visible across short sentences and inter-sentence pauses.
      */
     function getKeepAliveAudio() {
       if (!keepAliveAudio) {
         const sampleRate = 8000;
-        const samples = new Int16Array(sampleRate);
-        for (let i = 0; i < samples.length; i++) {
-          samples[i] = i % 2 === 0 ? 1 : -1;
+        const durationSeconds = 15;
+        const totalSamples = sampleRate * durationSeconds;
+        const samples = new Int16Array(totalSamples);
+        for (let i = 0; i < totalSamples; i++) {
+          const wave = Math.sin((2 * Math.PI * 18 * i) / sampleRate);
+          samples[i] = Math.round(wave * 6);
         }
         const blob = pcm16ToWavBlob(samples, sampleRate);
         keepAliveUrl = URL.createObjectURL(blob);
@@ -866,23 +871,54 @@
       return keepAliveAudio;
     }
 
+    function getMediaSessionArtwork() {
+      if (mediaSessionArtworkCache) return mediaSessionArtworkCache;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const grad = ctx.createLinearGradient(0, 0, 256, 256);
+          grad.addColorStop(0, '#1d4ed8');
+          grad.addColorStop(1, '#09090b');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 256, 256);
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 10;
+          ctx.strokeRect(64, 52, 128, 152);
+
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(90, 96);
+          ctx.lineTo(166, 96);
+          ctx.moveTo(90, 128);
+          ctx.lineTo(152, 128);
+          ctx.moveTo(90, 160);
+          ctx.lineTo(136, 160);
+          ctx.stroke();
+
+          mediaSessionArtworkCache = [
+            { src: canvas.toDataURL('image/png'), sizes: '256x256', type: 'image/png' }
+          ];
+          return mediaSessionArtworkCache;
+        }
+      } catch (e) {}
+      return [];
+    }
+
     function startBackgroundAudioKeepAlive() {
       if (!settings.backgroundPlay || settings.ttsEngine === 'webspeech') return;
       try {
         const ka = getKeepAliveAudio();
         if (ka.paused) {
           const p = ka.play();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        }
-      } catch (e) {}
-    }
-
-    function stopBackgroundAudioKeepAlive(reset = true) {
-      try {
-        if (keepAliveAudio) {
-          keepAliveAudio.pause();
-          if (reset) {
-            keepAliveAudio.currentTime = 0;
+          if (p && typeof p.catch === 'function') {
+            p.then(() => {
+              initMediaSessionHandlers();
+              updateMediaSessionMetadata();
+            }).catch(() => {});
           }
         }
       } catch (e) {}
@@ -936,7 +972,8 @@
           navigator.mediaSession.metadata = new MediaMetadata({
             title: item.english,
             artist: koreanSub,
-            album: `토스 만능문장 노트 · ${progressInfo}`
+            album: `토스 만능문장 노트 · ${progressInfo}`,
+            artwork: getMediaSessionArtwork()
           });
         }
       } catch (e) {}
@@ -2026,7 +2063,12 @@ Sentence: "${text}"`;
 
         const playPromise = audio.play();
         if (playPromise !== undefined) {
-          playPromise.catch((err) => {
+          playPromise.then(() => {
+            if (continuousState.active) {
+              initMediaSessionHandlers();
+              updateMediaSessionMetadata();
+            }
+          }).catch((err) => {
             if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
             if (currentAudio === audio) currentAudio = null;
             reject(err);
@@ -2647,6 +2689,7 @@ Sentence: "${text}"`;
       continuousState.resumeResolvers = [];
 
       startBackgroundAudioKeepAlive();
+      initMediaSessionHandlers();
       acquireScreenWakeLock(settings.wakeLockMinutes);
       updateContinuousModalUI();
       runContinuousPlayLoop(nextRunId);
