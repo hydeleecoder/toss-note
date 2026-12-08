@@ -90,29 +90,29 @@
 
   <!-- Sticky Top App Header -->
   <header class="sticky top-0 z-30 bg-black/90 backdrop-blur-md border-b border-zinc-900 safe-top">
-    <div class="max-w-2xl mx-auto px-4 pb-3">
+    <div class="max-w-2xl mx-auto px-3.5 sm:px-4 pb-3">
       <!-- Title & Action Row -->
-      <div class="flex items-center justify-between gap-2 mb-3">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-blue-400">
+      <div class="flex items-center justify-between gap-1.5 sm:gap-2 mb-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-blue-400 shrink-0">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" x2="12" y1="19" y2="22"/>
             </svg>
           </div>
-          <div>
-            <h1 class="text-base font-bold tracking-tight text-white leading-tight">토스 만능문장</h1>
-            <p class="text-[11px] text-zinc-500 font-medium" id="sentenceCountText">총 0개의 문장</p>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight truncate">토스 만능문장</h1>
+            <p class="text-[11px] text-zinc-500 font-medium truncate" id="sentenceCountText">총 0개의 문장</p>
           </div>
         </div>
 
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <!-- Continuous Play All Button -->
           <button id="continuousPlayBtn" type="button" onclick="startContinuousPlay()"
-            class="px-3 py-2 rounded-xl text-xs font-semibold border border-blue-500/40 bg-blue-600/15 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors flex items-center gap-1.5 touch-manipulation"
+            class="px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold border border-blue-500/40 bg-blue-600/15 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors flex items-center gap-1 sm:gap-1.5 touch-manipulation whitespace-nowrap"
             title="전체 연속재생">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
               <polygon points="5 3 19 12 5 21 5 3"/>
             </svg>
             <span>연속재생</span>
@@ -120,18 +120,27 @@
 
           <!-- Reorder Mode Toggle -->
           <button id="reorderToggleBtn" type="button" onclick="toggleReorderMode()"
-            class="px-3 py-2 rounded-xl text-xs font-medium border border-zinc-800 bg-zinc-950 text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors flex items-center gap-1.5 touch-manipulation"
+            class="px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border border-zinc-800 bg-zinc-950 text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors flex items-center gap-1 sm:gap-1.5 touch-manipulation whitespace-nowrap"
             title="문장 순서 이동">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>
             </svg>
             <span id="reorderBtnLabel">순서편집</span>
           </button>
 
+          <!-- Fullscreen Toggle Button -->
+          <button id="fullscreenToggleBtn" type="button" onclick="toggleFullscreen()"
+            class="p-2 sm:p-2.5 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors touch-manipulation shrink-0"
+            aria-label="전체화면 켜기" title="전체화면 켜기">
+            <svg id="fullscreenIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+            </svg>
+          </button>
+
           <!-- Settings Button -->
           <button type="button" onclick="openSettingsModal()"
-            class="p-2.5 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors touch-manipulation"
-            aria-label="설정">
+            class="p-2 sm:p-2.5 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors touch-manipulation shrink-0"
+            aria-label="설정" title="설정">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
               <circle cx="12" cy="12" r="3"/>
@@ -747,6 +756,73 @@
       onPauseActiveSpeech: null,
       onResumeActiveAudio: null
     };
+
+    // =========================================================================
+    // 1.5. Fullscreen Toggle (Samsung Internet / Chrome / Mobile Support)
+    // =========================================================================
+    function isFullscreenActive() {
+      return Boolean(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement
+      );
+    }
+
+    async function toggleFullscreen() {
+      const docEl = document.documentElement;
+      try {
+        if (!isFullscreenActive()) {
+          if (docEl.requestFullscreen) {
+            try {
+              await docEl.requestFullscreen({ navigationUI: 'hide' });
+            } catch (e) {
+              await docEl.requestFullscreen();
+            }
+          } else if (docEl.webkitRequestFullscreen) {
+            docEl.webkitRequestFullscreen();
+          } else if (docEl.msRequestFullscreen) {
+            docEl.msRequestFullscreen();
+          } else {
+            showToast('이 브라우저에서는 전체화면을 지원하지 않습니다.');
+            return;
+          }
+        } else {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+          } else if (document.msExitFullscreen) {
+            document.msExitFullscreen();
+          }
+        }
+      } catch (err) {
+        showToast('전체화면 전환을 실행할 수 없습니다.');
+      }
+      updateFullscreenUI();
+    }
+
+    function updateFullscreenUI() {
+      const btn = document.getElementById('fullscreenToggleBtn');
+      const icon = document.getElementById('fullscreenIcon');
+      if (!btn || !icon) return;
+
+      const active = isFullscreenActive();
+      if (active) {
+        btn.className = 'p-2 sm:p-2.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors touch-manipulation shrink-0';
+        btn.title = '전체화면 끄기';
+        btn.setAttribute('aria-label', '전체화면 끄기');
+        icon.innerHTML = '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>';
+      } else {
+        btn.className = 'p-2 sm:p-2.5 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors touch-manipulation shrink-0';
+        btn.title = '전체화면 켜기';
+        btn.setAttribute('aria-label', '전체화면 켜기');
+        icon.innerHTML = '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>';
+      }
+    }
+
+    document.addEventListener('fullscreenchange', updateFullscreenUI);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
 
     // Screen Wake Lock state (Android Chrome & iOS Safari/Chrome support)
     let wakeLockSentinel = null;
@@ -1731,7 +1807,7 @@
 
       stopAllAudio(false);
 
-      // Unlock audio element on direct user tap for mobile Chrome/Safari
+      // Unlock audio element on direct user tap for mobile Chrome/Safari/Samsung Internet
       try {
         const audio = getSharedAudio();
         audio.muted = true;
@@ -2230,13 +2306,11 @@
 
       if (isReorderMode) {
         stopAllAudio();
-        btn.classList.remove('bg-zinc-950', 'text-zinc-300', 'border-zinc-800');
-        btn.classList.add('bg-blue-600', 'text-white', 'border-blue-500');
+        btn.className = 'px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border border-blue-500 bg-blue-600 text-white transition-colors flex items-center gap-1 sm:gap-1.5 touch-manipulation whitespace-nowrap';
         label.textContent = '완료';
         banner.classList.remove('hidden');
       } else {
-        btn.classList.add('bg-zinc-950', 'text-zinc-300', 'border-zinc-800');
-        btn.classList.remove('bg-blue-600', 'text-white', 'border-blue-500');
+        btn.className = 'px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border border-zinc-800 bg-zinc-950 text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors flex items-center gap-1 sm:gap-1.5 touch-manipulation whitespace-nowrap';
         label.textContent = '순서편집';
         banner.classList.add('hidden');
       }
@@ -2838,6 +2912,7 @@
     // =========================================================================
     function bootstrapApp() {
       initAppStorage();
+      updateFullscreenUI();
 
       if ('speechSynthesis' in window) {
         window.speechSynthesis.getVoices();
