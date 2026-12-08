@@ -465,6 +465,68 @@
     </div>
   </div>
 
+  <!-- AI Grammar Check Modal -->
+  <div id="grammarModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white flex items-center gap-1.5">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+          </svg>
+          <span>AI 문법 및 표현 검사</span>
+        </h3>
+        <button type="button" onclick="closeGrammarModal()" class="p-1.5 text-zinc-400 hover:text-white rounded-lg">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div id="grammarLoading" class="py-10 flex flex-col items-center justify-center text-center">
+        <svg class="animate-spin h-7 w-7 text-emerald-400 mb-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <p class="text-xs text-zinc-400">원어민 기준으로 문장과 문법을 분석하고 있습니다...</p>
+      </div>
+
+      <div id="grammarResultContent" class="hidden space-y-4">
+        <div>
+          <span id="grammarStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            분석 완료
+          </span>
+        </div>
+
+        <div class="bg-black border border-zinc-800/90 rounded-xl p-3.5">
+          <p class="text-[11px] font-medium text-zinc-500 mb-1">입력한 문장</p>
+          <p id="grammarOriginalText" class="text-sm text-zinc-300 leading-relaxed break-words"></p>
+        </div>
+
+        <div class="bg-emerald-950/20 border border-emerald-500/30 rounded-xl p-3.5">
+          <p class="text-[11px] font-medium text-emerald-400 mb-1">추천 자연스러운 문장</p>
+          <p id="grammarCorrectedText" class="text-sm font-semibold text-white leading-relaxed break-words"></p>
+        </div>
+
+        <div>
+          <p class="text-xs font-semibold text-zinc-300 mb-1">튜터 피드백</p>
+          <p id="grammarFeedbackText" class="text-xs text-zinc-400 leading-relaxed break-keep"></p>
+          <ul id="grammarChangesList" class="hidden mt-2 space-y-1 list-disc list-inside text-xs text-zinc-300"></ul>
+        </div>
+
+        <div class="flex items-center gap-2 pt-2">
+          <button type="button" onclick="closeGrammarModal()"
+            class="flex-1 py-2.5 rounded-xl bg-zinc-900 text-zinc-300 text-xs font-medium hover:bg-zinc-800 transition-colors">
+            닫기
+          </button>
+          <button type="button" id="applyGrammarBtn" onclick="applyGrammarCorrection()"
+            class="flex-[2] py-2.5 rounded-xl bg-emerald-500 text-black text-xs font-semibold hover:bg-emerald-400 transition-colors">
+            교정 문장으로 적용하기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Continuous Playback Popup Modal -->
   <div id="continuousPlayModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-4">
     <div class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-2xl max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain">
@@ -502,30 +564,6 @@
         </p>
       </div>
 
-      <!-- Continuous Play Options: Read Korean, Shuffle, Loop All & Repeat One -->
-      <div class="grid grid-cols-2 gap-2 mb-4">
-        <label for="cpReadKoreanCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
-          <span class="text-xs font-medium text-zinc-200">한국어 함께 읽기</span>
-          <input id="cpReadKoreanCheckbox" type="checkbox" onchange="toggleContinuousReadKorean(this.checked)"
-            class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
-        </label>
-        <label for="cpShuffleCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
-          <span class="text-xs font-medium text-zinc-200">셔플 (랜덤 순서)</span>
-          <input id="cpShuffleCheckbox" type="checkbox" onchange="toggleContinuousShuffle(this.checked)"
-            class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
-        </label>
-        <label for="cpLoopAllCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
-          <span class="text-xs font-medium text-zinc-200">전체 반복 재생</span>
-          <input id="cpLoopAllCheckbox" type="checkbox" onchange="toggleContinuousLoopAll(this.checked)"
-            class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
-        </label>
-        <label for="cpRepeatOneCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
-          <span class="text-xs font-medium text-zinc-200">한문장 반복 재생</span>
-          <input id="cpRepeatOneCheckbox" type="checkbox" onchange="toggleContinuousRepeatOne(this.checked)"
-            class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
-        </label>
-      </div>
-
       <!-- Playback Controls -->
       <div class="flex items-center gap-2 mb-3">
         <button type="button" onclick="skipContinuousSentence(-1)"
@@ -559,75 +597,46 @@
         class="w-full py-2.5 rounded-xl bg-red-600/15 border border-red-500/30 text-red-400 hover:bg-red-600/25 hover:text-red-300 text-xs font-semibold transition-colors touch-manipulation">
         연속재생 중단
       </button>
-    </div>
-  </div>
 
-  <!-- AI Grammar Check Modal -->
-  <div id="grammarModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-0 sm:p-4">
-    <div class="w-full max-w-lg bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto safe-bottom">
-      <div class="flex items-center justify-between mb-4">
-        <div class="flex items-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-          </svg>
-          <h2 class="text-base font-bold text-white">AI 문법 및 표현 검사</h2>
-        </div>
-        <button type="button" onclick="closeGrammarModal()" class="p-1.5 text-zinc-400 hover:text-white rounded-lg">
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
-          </svg>
+      <!-- Collapsible Continuous Play Options (Placed below Stop Button) -->
+      <div class="mt-3 pt-3 border-t border-zinc-800/80">
+        <button type="button" onclick="toggleContinuousOptionsSection()"
+          class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-900/60 hover:bg-zinc-900 border border-zinc-800/80 text-xs font-medium text-zinc-300 transition-colors touch-manipulation">
+          <span class="flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+            </svg>
+            <span>재생 옵션</span>
+          </span>
+          <span class="flex items-center gap-1 text-[11px] text-zinc-400">
+            <span id="cpOptionsToggleLabel">접기</span>
+            <svg id="cpOptionsChevron" xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m18 15-6-6-6 6"/>
+            </svg>
+          </span>
         </button>
-      </div>
 
-      <!-- Loading State -->
-      <div id="grammarLoading" class="py-10 flex flex-col items-center justify-center text-center">
-        <svg class="animate-spin h-7 w-7 text-emerald-400 mb-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-        </svg>
-        <p class="text-sm font-medium text-zinc-200">AI가 문법과 토스 표현을 분석 중입니다...</p>
-        <p class="text-xs text-zinc-500 mt-1">잠시만 기다려주세요.</p>
-      </div>
-
-      <!-- Result Content -->
-      <div id="grammarResultContent" class="hidden space-y-4">
-        <!-- Status Badge -->
-        <div id="grammarStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold">
-        </div>
-
-        <!-- Original Sentence -->
-        <div>
-          <div class="text-[11px] font-medium text-zinc-500 mb-1">원본 문장</div>
-          <div id="grammarOriginalText" class="bg-black border border-zinc-800 rounded-xl p-3 text-sm text-zinc-300 leading-relaxed break-words">
-          </div>
-        </div>
-
-        <!-- Recommended Corrected Sentence -->
-        <div>
-          <div class="text-[11px] font-medium text-emerald-400 mb-1">추천 교정 문장</div>
-          <div id="grammarCorrectedText" class="bg-emerald-950/25 border border-emerald-500/40 rounded-xl p-3.5 text-[15px] text-white font-medium leading-relaxed break-words">
-          </div>
-        </div>
-
-        <!-- Feedback & Corrections List -->
-        <div>
-          <div class="text-[11px] font-medium text-zinc-400 mb-1.5">AI 분석 및 피드백</div>
-          <div class="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3.5 space-y-2">
-            <p id="grammarFeedbackText" class="text-xs sm:text-[13px] text-zinc-200 leading-relaxed break-keep"></p>
-            <ul id="grammarChangesList" class="space-y-1 text-xs text-zinc-400 list-disc list-inside"></ul>
-          </div>
-        </div>
-
-        <!-- Action Buttons -->
-        <div class="flex items-center gap-2 pt-1">
-          <button type="button" onclick="closeGrammarModal()"
-            class="flex-1 py-3 rounded-xl bg-zinc-900 text-zinc-300 font-medium text-xs sm:text-sm hover:bg-zinc-800 transition-colors">
-            닫기
-          </button>
-          <button id="applyGrammarBtn" type="button" onclick="applyGrammarCorrection()"
-            class="flex-[2] py-3 rounded-xl bg-emerald-500 text-black font-semibold text-xs sm:text-sm hover:bg-emerald-400 transition-colors">
-            교정 문장으로 적용하기
-          </button>
+        <div id="cpOptionsPanel" class="grid grid-cols-2 gap-2 mt-2.5">
+          <label for="cpReadKoreanCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+            <span class="text-xs font-medium text-zinc-200">한국어 함께 읽기</span>
+            <input id="cpReadKoreanCheckbox" type="checkbox" onchange="toggleContinuousReadKorean(this.checked)"
+              class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
+          </label>
+          <label for="cpShuffleCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+            <span class="text-xs font-medium text-zinc-200">셔플 (랜덤 순서)</span>
+            <input id="cpShuffleCheckbox" type="checkbox" onchange="toggleContinuousShuffle(this.checked)"
+              class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
+          </label>
+          <label for="cpLoopAllCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+            <span class="text-xs font-medium text-zinc-200">전체 반복 재생</span>
+            <input id="cpLoopAllCheckbox" type="checkbox" onchange="toggleContinuousLoopAll(this.checked)"
+              class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
+          </label>
+          <label for="cpRepeatOneCheckbox" class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation">
+            <span class="text-xs font-medium text-zinc-200">한문장 반복 재생</span>
+            <input id="cpRepeatOneCheckbox" type="checkbox" onchange="toggleContinuousRepeatOne(this.checked)"
+              class="w-4 h-4 rounded accent-blue-500 cursor-pointer shrink-0" />
+          </label>
         </div>
       </div>
     </div>
@@ -702,6 +711,7 @@
       cpShuffle: false,    // Default: Sequential order during continuous playback
       cpLoopAll: true,     // Default: Loop entire list continuously after completing a cycle
       cpRepeatOne: false,  // Default: Repeat current single sentence continuously
+      cpOptionsExpanded: true, // Persist collapse/expand state of continuous play options
       wakeLockMinutes: 60  // 0 = off, 30..360 = minutes (30-min steps up to 6h), 390 = infinite
     };
 
@@ -1608,8 +1618,23 @@
       const shuffleCheckbox = document.getElementById('cpShuffleCheckbox');
       const loopAllCheckbox = document.getElementById('cpLoopAllCheckbox');
       const repeatOneCheckbox = document.getElementById('cpRepeatOneCheckbox');
+      const optionsPanel = document.getElementById('cpOptionsPanel');
+      const optionsToggleLabel = document.getElementById('cpOptionsToggleLabel');
+      const optionsChevron = document.getElementById('cpOptionsChevron');
       const pauseBtnText = document.getElementById('cpPauseResumeText');
       const pauseBtnIcon = document.getElementById('cpPauseResumeIcon');
+
+      const isOptionsExpanded = settings.cpOptionsExpanded !== false;
+      if (optionsPanel) {
+        optionsPanel.classList.toggle('hidden', !isOptionsExpanded);
+        optionsPanel.classList.toggle('grid', isOptionsExpanded);
+      }
+      if (optionsToggleLabel) {
+        optionsToggleLabel.textContent = isOptionsExpanded ? '접기' : '펼치기';
+      }
+      if (optionsChevron) {
+        optionsChevron.style.transform = isOptionsExpanded ? 'rotate(0deg)' : 'rotate(180deg)';
+      }
 
       if (readKoreanCheckbox) {
         readKoreanCheckbox.checked = Boolean(settings.cpReadKorean);
@@ -1656,6 +1681,12 @@
       }
 
       updateContinuousWakeLockBadge();
+    }
+
+    function toggleContinuousOptionsSection() {
+      settings.cpOptionsExpanded = !(settings.cpOptionsExpanded !== false);
+      saveSettings();
+      updateContinuousModalUI();
     }
 
     function toggleContinuousReadKorean(checked) {
@@ -2913,12 +2944,24 @@
     window.addEventListener('DOMContentLoaded', bootstrapApp);
 
     ['sentenceModal', 'settingsModal', 'deleteModal', 'grammarModal'].forEach(modalId => {
-      document.getElementById(modalId).addEventListener('click', (e) => {
-        if (e.target.id === modalId) {
-          document.getElementById(modalId).classList.add('hidden');
+      const modalEl = document.getElementById(modalId);
+      if (modalEl) {
+        modalEl.addEventListener('click', (e) => {
+          if (e.target.id === modalId) {
+            modalEl.classList.add('hidden');
+          }
+        });
+      }
+    });
+
+    const continuousModalEl = document.getElementById('continuousPlayModal');
+    if (continuousModalEl) {
+      continuousModalEl.addEventListener('click', (e) => {
+        if (e.target.id === 'continuousPlayModal') {
+          stopContinuousPlay(true);
         }
       });
-    });
+    }
   </script>
 </body>
 </html>
