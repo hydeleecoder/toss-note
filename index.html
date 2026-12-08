@@ -749,15 +749,113 @@
     let loadingSentenceId = null;
     let currentAudio = null;
     let sharedAudio = null;
+    let keepAliveAudio = null;
+    let keepAliveUrl = null;
     let activeUtterance = null;
     let currentPlayAbort = null;
     const ttsAudioCache = new Map();
+    const cachedAudioKeys = new Set();
 
     function getSharedAudio() {
       if (!sharedAudio) {
         sharedAudio = new Audio();
       }
       return sharedAudio;
+    }
+
+    /**
+     * Silent (-90dB) audio loop to retain OS media focus and prevent background throttling
+     * so built-in Web Speech TTS & timers continue uninterrupted when screen turns off.
+     */
+    function getKeepAliveAudio() {
+      if (!keepAliveAudio) {
+        const sampleRate = 8000;
+        const samples = new Int16Array(sampleRate);
+        for (let i = 0; i < samples.length; i++) {
+          samples[i] = i % 2 === 0 ? 1 : -1;
+        }
+        const blob = pcm16ToWavBlob(samples, sampleRate);
+        keepAliveUrl = URL.createObjectURL(blob);
+        keepAliveAudio = new Audio(keepAliveUrl);
+        keepAliveAudio.loop = true;
+        keepAliveAudio.preload = 'auto';
+      }
+      return keepAliveAudio;
+    }
+
+    function startBackgroundAudioKeepAlive() {
+      try {
+        const ka = getKeepAliveAudio();
+        if (ka.paused) {
+          const p = ka.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    function stopBackgroundAudioKeepAlive(reset = true) {
+      try {
+        if (keepAliveAudio) {
+          keepAliveAudio.pause();
+          if (reset) {
+            keepAliveAudio.currentTime = 0;
+          }
+        }
+      } catch (e) {}
+    }
+
+    function initMediaSessionHandlers() {
+      if (!('mediaSession' in navigator)) return;
+      try {
+        navigator.mediaSession.setActionHandler('play', () => {
+          if (continuousState.active && continuousState.paused) {
+            togglePauseContinuousPlay();
+          }
+        });
+        navigator.mediaSession.setActionHandler('pause', () => {
+          if (continuousState.active && !continuousState.paused) {
+            togglePauseContinuousPlay();
+          }
+        });
+        navigator.mediaSession.setActionHandler('previoustrack', () => {
+          if (continuousState.active) {
+            skipContinuousSentence(-1);
+          }
+        });
+        navigator.mediaSession.setActionHandler('nexttrack', () => {
+          if (continuousState.active) {
+            skipContinuousSentence(1);
+          }
+        });
+        navigator.mediaSession.setActionHandler('stop', () => {
+          if (continuousState.active) {
+            stopContinuousPlay(true);
+          }
+        });
+      } catch (e) {}
+    }
+
+    function updateMediaSessionMetadata() {
+      if (!('mediaSession' in navigator)) return;
+      try {
+        if (!continuousState.active) {
+          navigator.mediaSession.playbackState = 'none';
+          return;
+        }
+
+        const item = continuousState.queue[continuousState.index];
+        navigator.mediaSession.playbackState = continuousState.paused ? 'paused' : 'playing';
+
+        if (item && typeof MediaMetadata !== 'undefined') {
+          const koreanSub = isValidKoreanTranslation(item.korean) ? item.korean : '토스 만능문장 노트';
+          const progressInfo = `${continuousState.index + 1}/${continuousState.queue.length} (${continuousState.setNum}/${continuousState.totalSets})`;
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: item.english,
+            artist: koreanSub,
+            album: `토스 만능문장 노트 · ${progressInfo}`
+          });
+        }
+      } catch (e) {}
     }
 
     // Continuous playback state (3 sets per sentence)
@@ -974,8 +1072,12 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && continuousState.active && !continuousState.paused) {
-        acquireScreenWakeLock(false);
+      if (continuousState.active && !continuousState.paused) {
+        startBackgroundAudioKeepAlive();
+        updateMediaSessionMetadata();
+        if (document.visibilityState === 'visible') {
+          acquireScreenWakeLock(false);
+        }
       }
     });
 
@@ -1073,6 +1175,41 @@
       return ttsDbPromise;
     }
 
+    async function syncCachedAudioKeysFromDB() {
+      const db = await openTTSCacheDB();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(TTS_STORE_NAME, 'readonly');
+          const store = tx.objectStore(TTS_STORE_NAME);
+          if (typeof store.getAllKeys === 'function') {
+            const req = store.getAllKeys();
+            req.onsuccess = () => {
+              cachedAudioKeys.clear();
+              (req.result || []).forEach(k => cachedAudioKeys.add(k));
+              resolve();
+            };
+            req.onerror = () => resolve();
+          } else {
+            const req = store.openCursor();
+            cachedAudioKeys.clear();
+            req.onsuccess = (e) => {
+              const cursor = e.target.result;
+              if (cursor) {
+                cachedAudioKeys.add(cursor.key);
+                cursor.continue();
+              } else {
+                resolve();
+              }
+            };
+            req.onerror = () => resolve();
+          }
+        } catch (e) {
+          resolve();
+        }
+      });
+    }
+
     async function getCachedAudioBlob(key) {
       const db = await openTTSCacheDB();
       if (!db) return null;
@@ -1080,7 +1217,11 @@
         try {
           const tx = db.transaction(TTS_STORE_NAME, 'readonly');
           const req = tx.objectStore(TTS_STORE_NAME).get(key);
-          req.onsuccess = () => resolve(req.result?.blob || null);
+          req.onsuccess = () => {
+            const blob = req.result?.blob || null;
+            if (blob) cachedAudioKeys.add(key);
+            resolve(blob);
+          };
           req.onerror = () => resolve(null);
         } catch (e) {
           resolve(null);
@@ -1089,6 +1230,8 @@
     }
 
     async function saveCachedAudioBlob(key, blob) {
+      cachedAudioKeys.add(key);
+      renderSentences();
       const db = await openTTSCacheDB();
       if (!db) return;
       return new Promise((resolve) => {
@@ -1119,6 +1262,7 @@
     }
 
     async function clearTTSAudioCacheDB() {
+      cachedAudioKeys.clear();
       const db = await openTTSCacheDB();
       if (!db) return;
       return new Promise((resolve) => {
@@ -1450,12 +1594,16 @@
 
         let settled = false;
         let watchdogTimer = null;
+        let resumePingTimer = null;
+        let startupCheckTimer = null;
         let pausedByUser = false;
 
         const finish = () => {
           if (!settled) {
             settled = true;
             if (watchdogTimer) clearTimeout(watchdogTimer);
+            if (resumePingTimer) clearInterval(resumePingTimer);
+            if (startupCheckTimer) clearTimeout(startupCheckTimer);
             if (currentPlayAbort === finish) currentPlayAbort = null;
             if (continuousState.onPauseActiveSpeech === pauseSpeech) {
               continuousState.onPauseActiveSpeech = null;
@@ -1471,6 +1619,14 @@
           if (watchdogTimer) {
             clearTimeout(watchdogTimer);
             watchdogTimer = null;
+          }
+          if (resumePingTimer) {
+            clearInterval(resumePingTimer);
+            resumePingTimer = null;
+          }
+          if (startupCheckTimer) {
+            clearTimeout(startupCheckTimer);
+            startupCheckTimer = null;
           }
           try {
             window.speechSynthesis.cancel();
@@ -1490,7 +1646,7 @@
         currentPlayAbort = finish;
         continuousState.onPauseActiveSpeech = pauseSpeech;
 
-        const startSpeaking = () => {
+        const startSpeaking = (isRetry = false) => {
           if (settled || continuousState.runId !== runId || !continuousState.active) {
             finish();
             return;
@@ -1499,6 +1655,9 @@
             pauseSpeech();
             return;
           }
+
+          startBackgroundAudioKeepAlive();
+          updateMediaSessionMetadata();
 
           const utterance = new SpeechSynthesisUtterance(text);
           activeUtterance = utterance;
@@ -1525,7 +1684,25 @@
             finish();
           };
 
-          const estimatedMs = Math.max(5000, Math.min(25000, text.length * 260));
+          if (resumePingTimer) clearInterval(resumePingTimer);
+          resumePingTimer = setInterval(() => {
+            if (!settled && !pausedByUser && !continuousState.paused && window.speechSynthesis.speaking) {
+              try { window.speechSynthesis.resume(); } catch (e) {}
+            }
+          }, 5000);
+
+          if (startupCheckTimer) clearTimeout(startupCheckTimer);
+          startupCheckTimer = setTimeout(() => {
+            if (!settled && !pausedByUser && !continuousState.paused && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+              if (!isRetry) {
+                startSpeaking(true);
+              } else {
+                finish();
+              }
+            }
+          }, 1500);
+
+          const estimatedMs = Math.max(4000, Math.min(25000, text.length * 240));
           const checkWatchdog = () => {
             if (settled || pausedByUser || continuousState.paused) return;
             if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
@@ -1545,9 +1722,9 @@
 
         if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
           window.speechSynthesis.cancel();
-          setTimeout(startSpeaking, 60);
+          setTimeout(() => startSpeaking(false), 60);
         } else {
-          startSpeaking();
+          startSpeaking(false);
         }
       });
     }
@@ -1785,6 +1962,7 @@
       updateContinuousWakeLockBadge();
       renderActiveOptionIcons();
       updateFullscreenUI();
+      updateMediaSessionMetadata();
     }
 
     function toggleContinuousOptionsSection() {
@@ -1933,7 +2111,7 @@
 
       stopAllAudio(false);
 
-      // Unlock audio element on direct user tap for mobile Chrome/Safari/Samsung Internet
+      // Unlock shared audio element & start silent background keep-alive audio on direct user tap
       try {
         const audio = getSharedAudio();
         audio.muted = true;
@@ -1949,6 +2127,8 @@
           audio.muted = false;
         }
       } catch (e) {}
+
+      startBackgroundAudioKeepAlive();
 
       continuousState.active = true;
       continuousState.paused = false;
@@ -1974,6 +2154,7 @@
       if (!continuousState.paused) {
         continuousState.paused = true;
         releaseScreenWakeLock(false);
+        stopBackgroundAudioKeepAlive(false);
         if (currentAudio && !currentAudio.paused) {
           currentAudio.pause();
         }
@@ -1983,6 +2164,7 @@
         updateContinuousModalUI();
       } else {
         continuousState.paused = false;
+        startBackgroundAudioKeepAlive();
         acquireScreenWakeLock(false);
         const resolvers = continuousState.resumeResolvers.splice(0);
         resolvers.forEach(fn => fn());
@@ -2019,6 +2201,7 @@
       }
 
       stopAllAudio(true);
+      startBackgroundAudioKeepAlive();
       continuousState.runId += 1;
       continuousState.paused = false;
       continuousState.index = nextIndex;
@@ -2042,6 +2225,7 @@
       resolvers.forEach(fn => fn());
 
       stopAllAudio(true);
+      stopBackgroundAudioKeepAlive(true);
       releaseScreenWakeLock(true);
       updateContinuousModalUI();
       if (showFeedback) {
@@ -2262,6 +2446,8 @@
         const isFirst = realIndex === 0;
         const isLast = realIndex === sentences.length - 1;
         const displayKorean = isValidKoreanTranslation(item.korean) ? item.korean : '번역 없음';
+        const enCacheKey = `en_${settings.voice}_${item.english}`;
+        const isAiCached = settings.ttsEngine === 'gemini' && (cachedAudioKeys.has(enCacheKey) || ttsAudioCache.has(enCacheKey));
 
         let playIconHtml = '';
         if (isLoading) {
@@ -2316,13 +2502,23 @@
               <!-- Sentence Text Area (High Readability: Crisp White English + Smaller Gray Korean) -->
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2 mb-2">
-                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide bg-zinc-900 text-zinc-400 border border-zinc-800">
-                    ${escapeHtml(item.category || '만능표현')}
-                  </span>
+                  <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide bg-zinc-900 text-zinc-400 border border-zinc-800">
+                      ${escapeHtml(item.category || '만능표현')}
+                    </span>
+                    ${isAiCached ? `
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" title="AI 원어민 음성이 기기에 저장되어 오프라인에서도 즉시 재생됩니다">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <span>AI 저장됨</span>
+                      </span>
+                    ` : ''}
+                  </div>
 
                   <!-- Subtle Edit / Delete Actions -->
                   ${!isReorderMode ? `
-                    <div class="flex items-center gap-1">
+                    <div class="flex items-center gap-1 shrink-0">
                       <button type="button" onclick="openGrammarCheckForCard('${item.id}')"
                         class="p-1.5 rounded-lg text-zinc-500 hover:text-emerald-400 hover:bg-zinc-900 transition-colors touch-manipulation"
                         aria-label="AI 문법검사" title="AI 문법검사">
@@ -2346,7 +2542,7 @@
                       </button>
                     </div>
                   ` : `
-                    <span class="text-[11px] text-zinc-500 cursor-grab active:cursor-grabbing flex items-center gap-1">
+                    <span class="text-[11px] text-zinc-500 cursor-grab active:cursor-grabbing flex items-center gap-1 shrink-0">
                       <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/>
                         <circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>
@@ -2915,8 +3111,10 @@
         try { URL.revokeObjectURL(url); } catch (e) {}
       });
       ttsAudioCache.clear();
+      cachedAudioKeys.clear();
       await clearTTSAudioCacheDB();
       await updateTTSCacheCountUI();
+      renderSentences();
       showToast('저장된 음성 캐시를 모두 비웠습니다.');
     }
 
@@ -3041,6 +3239,11 @@
     function bootstrapApp() {
       initAppStorage();
       updateFullscreenUI();
+      initMediaSessionHandlers();
+
+      syncCachedAudioKeysFromDB().then(() => {
+        renderSentences();
+      });
 
       if ('speechSynthesis' in window) {
         window.speechSynthesis.getVoices();
