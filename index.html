@@ -80,6 +80,15 @@
     .eq-bar-2 { animation: eqBar 0.6s ease-in-out 0.15s infinite; }
     .eq-bar-3 { animation: eqBar 0.6s ease-in-out 0.3s infinite; }
 
+    /* Slow fade-in/out blink animation for active language badge */
+    @keyframes slowFadeBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    .animate-slow-fade {
+      animation: slowFadeBlink 2.2s ease-in-out infinite;
+    }
+
     /* Drag-and-drop visual feedback */
     .dragging {
       opacity: 0.4;
@@ -546,8 +555,8 @@
         <span id="cpSetBadge" class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30 shrink-0">
           1 / 3
         </span>
-        <span id="cpLangBadge" class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800 shrink-0">
-          🇺🇸 영어<span class="hidden sm:inline">&nbsp;읽는 중</span>
+        <span id="cpLangBadge" class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800 shrink-0 animate-slow-fade">
+          🇺🇸 영어
         </span>
         <button id="cpWakeLockBadge" type="button" onclick="openWakeLockSettings()"
           class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0"
@@ -1740,9 +1749,8 @@
         ? `${continuousState.index + 1} / ${continuousState.queue.length} (${continuousState.loopCount}회차)`
         : `${continuousState.index + 1} / ${continuousState.queue.length}`;
       setBadge.textContent = `${continuousState.setNum} / ${continuousState.totalSets}`;
-      langBadge.innerHTML = continuousState.currentLang === 'en'
-        ? '🇺🇸 <span class="hidden sm:inline">미국&nbsp;</span>영어<span class="hidden sm:inline">&nbsp;읽는 중</span>'
-        : '🇰🇷 한국어<span class="hidden sm:inline">&nbsp;뜻 읽는 중</span>';
+      langBadge.textContent = continuousState.currentLang === 'en' ? '🇺🇸 영어' : '🇰🇷 한국어';
+      langBadge.classList.toggle('animate-slow-fade', !continuousState.paused);
 
       if (item) {
         engEl.textContent = item.english;
