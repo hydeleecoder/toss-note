@@ -300,7 +300,7 @@
     </div>
   </div>
 
-  <!-- Settings & Backup Modal (z-[60] so it overlays Continuous Play Modal when opened from Wake Lock badge) -->
+  <!-- Settings & Backup Modal (z-[60] so it overlays Continuous Play Modal when opened from badges) -->
   <div id="settingsModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
     <div id="settingsModalCard" class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[85vh] max-h-[85dvh] overflow-y-auto overscroll-contain">
       <div class="flex items-center justify-between mb-5">
@@ -324,10 +324,7 @@
             </button>
             <button type="button" onclick="updateSetting('ttsEngine', 'kokoro')" id="engineKokoroBtn"
               class="p-3 rounded-xl border text-left transition-colors">
-              <div class="flex items-center justify-between gap-1.5">
-                <span class="text-xs font-semibold text-white">Kokoro 무료 AI</span>
-                <span id="engineKokoroDownloadedPill" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 shrink-0">미다운로드</span>
-              </div>
+              <div class="text-xs font-semibold text-white">Kokoro 무료 AI</div>
               <div class="text-[11px] text-zinc-400 mt-0.5">로컬 AI · 한국어 읽기 미지원</div>
             </button>
             <button type="button" onclick="updateSetting('ttsEngine', 'webspeech')" id="engineWebBtn"
@@ -629,7 +626,7 @@
         </div>
       </div>
 
-      <!-- Set, Language, Wake Lock & Active Option Icons Row (Uniform 26px height) -->
+      <!-- Set, Language, Wake Lock, Background & Active Option Icons Row (Uniform 26px height) -->
       <div class="flex flex-wrap items-center gap-1 sm:gap-1.5 mb-3">
         <span id="cpSetBadge" class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30 shrink-0">
           1 / 3
@@ -640,7 +637,7 @@
         <button id="cpWakeLockBadge" type="button" onclick="openWakeLockSettings()"
           class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0"
           title="클릭하여 화면 유지 시간 설정">
-          화면유지 1시간
+          화면유지중
         </button>
         <button id="cpBackgroundPlayBadge" type="button" onclick="openBackgroundPlaySettings()"
           class="hidden h-[26px] inline-flex items-center gap-1 px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0"
@@ -809,12 +806,12 @@
       speed: 1.0,
       fontSize: 'md', // 'sm' | 'md' | 'lg'
       geminiApiKey: '',
-      cpReadKorean: false, // Default: English only during continuous playback
-      cpShuffle: false,    // Default: Sequential order during continuous playback
-      cpLoopAll: true,     // Default: Loop entire list continuously after completing a cycle
-      cpRepeatOne: false,  // Default: Repeat current single sentence continuously
-      cpOptionsExpanded: true, // Persist collapse/expand state of continuous play options
-      wakeLockMinutes: 60  // 0 = off, 30..360 = minutes (30-min steps up to 6h), 390 = infinite
+      cpReadKorean: false,
+      cpShuffle: false,
+      cpLoopAll: true,
+      cpRepeatOne: false,
+      cpOptionsExpanded: true,
+      wakeLockMinutes: 60
     };
 
     let sentences = [];
@@ -837,6 +834,11 @@
     const ttsAudioCache = new Map();
     const cachedAudioKeys = new Set();
 
+    // Kokoro AI local TTS state
+    let kokoroTtsInstance = null;
+    let kokoroLoadingPromise = null;
+    let kokoroDownloadProgress = 0;
+
     function getSharedAudio() {
       if (!sharedAudio) {
         sharedAudio = new Audio();
@@ -846,7 +848,7 @@
 
     /**
      * Silent (-90dB) audio loop to retain OS media focus and prevent background throttling
-     * so built-in Web Speech TTS & timers continue uninterrupted when screen turns off.
+     * during inter-sentence pauses when background playback is enabled.
      */
     function getKeepAliveAudio() {
       if (!keepAliveAudio) {
@@ -865,6 +867,7 @@
     }
 
     function startBackgroundAudioKeepAlive() {
+      if (!settings.backgroundPlay || settings.ttsEngine === 'webspeech') return;
       try {
         const ka = getKeepAliveAudio();
         if (ka.paused) {
@@ -919,7 +922,7 @@
     function updateMediaSessionMetadata() {
       if (!('mediaSession' in navigator)) return;
       try {
-        if (!continuousState.active) {
+        if (!continuousState.active || !settings.backgroundPlay || settings.ttsEngine === 'webspeech') {
           navigator.mediaSession.playbackState = 'none';
           return;
         }
@@ -1067,56 +1070,115 @@
       const badge = document.getElementById('cpWakeLockBadge');
       if (!badge) return;
       const wakeMins = Number(settings.wakeLockMinutes ?? 60);
-      const labelText = formatWakeLockLabel(wakeMins);
 
       if (wakeMins <= 0) {
         badge.textContent = '화면유지 꺼짐';
         badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-400 border border-zinc-800 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
       } else {
-        badge.textContent = `화면유지 ${labelText}`;
+        badge.textContent = '화면유지중';
         badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
       }
     }
 
-    async function acquireScreenWakeLock(resetTimer = true) {
-      const wakeMins = Number(settings.wakeLockMinutes ?? 60);
-      if (wakeMins <= 0) {
-        await releaseScreenWakeLock(true);
-        return;
-      }
+    function updateContinuousBackgroundBadge() {
+      const badge = document.getElementById('cpBackgroundPlayBadge');
+      if (!badge) return;
+      const isSupportedAndEnabled = Boolean(settings.backgroundPlay) && settings.ttsEngine !== 'webspeech';
+      badge.classList.toggle('hidden', !isSupportedAndEnabled);
+    }
 
+    async function requestWakeLockSentinel() {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        if (wakeLockSentinel && !wakeLockSentinel.released) return;
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', () => {
+          wakeLockSentinel = null;
+        });
+      } catch (err) {
+        // Ignore browser restriction errors if battery saver or backgrounded
+      }
+    }
+
+    async function acquireScreenWakeLock(minutes) {
+      await releaseScreenWakeLock();
+      const mins = Number(minutes ?? 0);
+      if (mins <= 0) return;
+
+      wakeLockActiveFlag = true;
+      await requestWakeLockSentinel();
+
+      if (mins < 390) {
+        const ms = mins * 60 * 1000;
+        wakeLockExpiresAt = Date.now() + ms;
+        wakeLockExpiryTimer = setTimeout(async () => {
+          await releaseScreenWakeLock();
+          if (continuousState.active) {
+            showToast('설정한 화면 꺼짐 방지 시간이 종료되었습니다.');
+          }
+        }, ms);
+      } else {
+        wakeLockExpiresAt = null;
+      }
+    }
+
+    async function releaseScreenWakeLock() {
+      wakeLockActiveFlag = false;
+      wakeLockExpiresAt = null;
       if (wakeLockExpiryTimer) {
         clearTimeout(wakeLockExpiryTimer);
         wakeLockExpiryTimer = null;
       }
-
-      if (wakeMins >= 390) {
-        wakeLockExpiresAt = null;
-      } else {
-        if (resetTimer || !wakeLockExpiresAt) {
-          wakeLockExpiresAt = Date.now() + wakeMins * 60 * 1000;
-        }
-        const remainingMs = wakeLockExpiresAt - Date.now();
-        if (remainingMs <= 0) {
-          await releaseScreenWakeLock(true);
-          return;
-        }
-        wakeLockExpiryTimer = setTimeout(() => {
-          releaseScreenWakeLock(true);
-          showToast('설정한 화면 유지 시간이 종료되었습니다.');
-        }, remainingMs);
-      }
-
-      wakeLockActiveFlag = true;
-      if ('wakeLock' in navigator && !wakeLockSentinel) {
+      if (wakeLockSentinel) {
         try {
-          wakeLockSentinel = await navigator.wakeLock.request('screen');
-          wakeLockSentinel.addEventListener('release', () => {
-            wakeLockSentinel = null;
-          });
+          await wakeLockSentinel.release();
         } catch (e) {}
+        wakeLockSentinel = null;
       }
+    }
+
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible') {
+        if (continuousState.active && !continuousState.paused && wakeLockActiveFlag) {
+          if (!wakeLockExpiresAt || Date.now() < wakeLockExpiresAt) {
+            await requestWakeLockSentinel();
+          }
+        }
+      } else if (document.visibilityState === 'hidden') {
+        // If backgroundPlay is disabled or built-in TTS is used, stop keep-alive on screen off
+        if (!settings.backgroundPlay || settings.ttsEngine === 'webspeech') {
+          stopBackgroundAudioKeepAlive(false);
+        }
+      }
+    });
+
+    function handleWakeLockSliderInput(rawValue) {
+      const mins = Math.max(0, Math.min(390, Number(rawValue) || 0));
+      settings.wakeLockMinutes = mins;
+      saveSettings();
+      syncSettingsUI();
       updateContinuousWakeLockBadge();
+
+      if (continuousState.active && !continuousState.paused) {
+        if (mins > 0) {
+          acquireScreenWakeLock(mins);
+        } else {
+          releaseScreenWakeLock();
+        }
+      }
+    }
+
+    function setWakeLockMode(mode) {
+      let targetMins = 60;
+      if (mode === 'off') {
+        targetMins = 0;
+      } else if (mode === 'infinite') {
+        targetMins = 390;
+      } else {
+        const cur = Number(settings.wakeLockMinutes ?? 60);
+        targetMins = (cur > 0 && cur < 390) ? cur : 60;
+      }
+      handleWakeLockSliderInput(targetMins);
     }
 
     function openWakeLockSettings() {
@@ -1125,668 +1187,915 @@
         const section = document.getElementById('wakeLockSettingsSection');
         if (section) {
           section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          section.classList.add('ring-2', 'ring-emerald-500/50', 'bg-emerald-950/20', 'p-2.5');
+          section.classList.add('ring-2', 'ring-emerald-500/70', 'bg-emerald-950/20', 'px-2.5', 'pb-2.5');
           setTimeout(() => {
-            section.classList.remove('ring-2', 'ring-emerald-500/50', 'bg-emerald-950/20', 'p-2.5');
+            section.classList.remove('ring-2', 'ring-emerald-500/70', 'bg-emerald-950/20', 'px-2.5', 'pb-2.5');
           }, 1600);
         }
-      }, 80);
+      }, 60);
     }
 
-    async function releaseScreenWakeLock(clearExpiry = true) {
-      if (wakeLockExpiryTimer) {
-        clearTimeout(wakeLockExpiryTimer);
-        wakeLockExpiryTimer = null;
-      }
-      if (clearExpiry) {
-        wakeLockExpiresAt = null;
-      }
-      wakeLockActiveFlag = false;
-      if (wakeLockSentinel) {
-        const sentinel = wakeLockSentinel;
-        wakeLockSentinel = null;
-        try {
-          await sentinel.release();
-        } catch (e) {}
-      }
-      updateContinuousWakeLockBadge();
+    function openBackgroundPlaySettings() {
+      openSettingsModal();
+      setTimeout(() => {
+        const section = document.getElementById('backgroundPlaySettingsSection');
+        if (section) {
+          section.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          section.classList.add('ring-2', 'ring-sky-500/70', 'bg-sky-950/20', 'px-2.5', 'pb-2.5');
+          setTimeout(() => {
+            section.classList.remove('ring-2', 'ring-sky-500/70', 'bg-sky-950/20', 'px-2.5', 'pb-2.5');
+          }, 1600);
+        }
+      }, 60);
     }
 
-    document.addEventListener('visibilitychange', () => {
+    function toggleBackgroundPlaySetting(enabled) {
+      settings.backgroundPlay = Boolean(enabled);
+      saveSettings();
+      syncSettingsUI();
+      updateContinuousBackgroundBadge();
+      updateMediaSessionMetadata();
+
       if (continuousState.active && !continuousState.paused) {
         if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
           startBackgroundAudioKeepAlive();
-          updateMediaSessionMetadata();
-        }
-        if (document.visibilityState === 'visible') {
-          acquireScreenWakeLock(false);
-        }
-      }
-    });
-
-    // =========================================================================
-    // 1.7. Kokoro Local AI TTS Engine (Browser WASM / Transformers.js)
-    // =========================================================================
-    let kokoroTtsInstance = null;
-    let kokoroLoadPromise = null;
-    let kokoroIsDownloading = false;
-    let kokoroDownloadProgress = 0;
-
-    async function checkKokoroCacheStatus() {
-      if (kokoroTtsInstance) {
-        settings.kokoroDownloaded = true;
-        return true;
-      }
-      const hasCachedKokoroAudio = Array.from(cachedAudioKeys).some(k => String(k).startsWith('kokoro_en_'));
-      if (hasCachedKokoroAudio) {
-        if (!settings.kokoroDownloaded) {
-          settings.kokoroDownloaded = true;
-          saveSettings();
-        }
-        return true;
-      }
-      if ('caches' in window) {
-        try {
-          const cacheNames = await caches.keys();
-          for (const name of cacheNames) {
-            const cache = await caches.open(name);
-            const reqs = await cache.keys();
-            const hasKokoroModel = reqs.some(r => {
-              const lower = r.url.toLowerCase();
-              return lower.includes('kokoro') && lower.includes('.onnx');
-            });
-            if (hasKokoroModel) {
-              if (!settings.kokoroDownloaded) {
-                settings.kokoroDownloaded = true;
-                saveSettings();
-              }
-              return true;
-            }
-          }
-        } catch (e) {}
-      }
-      return Boolean(settings.kokoroDownloaded);
-    }
-
-    function kokoroRawAudioToWavBlob(rawAudio) {
-      if (!rawAudio) throw new Error('Empty Kokoro audio');
-      if (typeof rawAudio.toBlob === 'function') {
-        return rawAudio.toBlob();
-      }
-      if (typeof rawAudio.toWav === 'function') {
-        return new Blob([rawAudio.toWav()], { type: 'audio/wav' });
-      }
-      const floatData = rawAudio.audio || rawAudio.data;
-      const sampleRate = rawAudio.sampling_rate || 24000;
-      if (!floatData || !floatData.length) {
-        throw new Error('Invalid Kokoro PCM data');
-      }
-      const pcm16 = new Int16Array(floatData.length);
-      for (let i = 0; i < floatData.length; i++) {
-        const s = Math.max(-1, Math.min(1, floatData[i]));
-        pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-      }
-      return pcm16ToWavBlob(pcm16, sampleRate);
-    }
-
-    async function getKokoroInstance() {
-      if (kokoroTtsInstance) return kokoroTtsInstance;
-      if (kokoroLoadPromise) return kokoroLoadPromise;
-
-      kokoroLoadPromise = (async () => {
-        kokoroIsDownloading = true;
-        kokoroDownloadProgress = 0;
-        syncSettingsUI();
-
-        try {
-          const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
-          const onProgress = (info) => {
-            if (info && info.status === 'progress' && typeof info.progress === 'number') {
-              kokoroDownloadProgress = Math.min(99, Math.max(1, Math.round(info.progress)));
-              syncSettingsUI();
-            }
-          };
-
-          let tts;
-          try {
-            tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-              dtype: 'q8',
-              device: 'wasm',
-              progress_callback: onProgress
-            });
-          } catch (primaryErr) {
-            tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-ONNX', {
-              dtype: 'q8',
-              device: 'wasm',
-              progress_callback: onProgress
-            });
-          }
-
-          kokoroTtsInstance = tts;
-          kokoroIsDownloading = false;
-          kokoroDownloadProgress = 100;
-          settings.kokoroDownloaded = true;
-          saveSettings();
-          syncSettingsUI();
-          renderSentences();
-          return tts;
-        } catch (err) {
-          kokoroIsDownloading = false;
-          kokoroLoadPromise = null;
-          syncSettingsUI();
-          throw err;
-        }
-      })();
-
-      return kokoroLoadPromise;
-    }
-
-    async function preloadKokoroModel() {
-      if (kokoroIsDownloading) return;
-      try {
-        showToast('Kokoro AI 음성 모델을 준비하는 중입니다...');
-        await getKokoroInstance();
-        showToast('Kokoro AI 모델 다운로드 및 준비가 완료되었습니다!');
-      } catch (err) {
-        showToast('Kokoro 모델 다운로드에 실패했습니다. 네트워크 상태를 확인해주세요.');
-      }
-    }
-
-    async function fetchKokoroTTS(text, voiceName) {
-      const voice = voiceName || settings.kokoroVoice || 'af_heart';
-      const cacheKey = `kokoro_en_${voice}_${text}`;
-      if (ttsAudioCache.has(cacheKey)) {
-        return ttsAudioCache.get(cacheKey);
-      }
-
-      const storedBlob = await getCachedAudioBlob(cacheKey);
-      if (storedBlob) {
-        const cachedUrl = URL.createObjectURL(storedBlob);
-        ttsAudioCache.set(cacheKey, cachedUrl);
-        return cachedUrl;
-      }
-
-      const wasNotLoaded = !kokoroTtsInstance;
-      if (wasNotLoaded && !settings.kokoroDownloaded) {
-        showToast('최초 1회 Kokoro AI 모델(약 85MB)을 다운로드합니다...');
-      }
-
-      const tts = await getKokoroInstance();
-      const rawAudio = await tts.generate(text, { voice });
-      const wavBlob = kokoroRawAudioToWavBlob(rawAudio);
-
-      saveCachedAudioBlob(cacheKey, wavBlob).then(() => updateTTSCacheCountUI());
-
-      const audioUrl = URL.createObjectURL(wavBlob);
-      ttsAudioCache.set(cacheKey, audioUrl);
-      return audioUrl;
-    }
-
-    // AI Grammar check state
-    let grammarTarget = null; // { mode: 'card' | 'modal', sentenceId?: string, correctedSentence: string }
-
-    // Drag-and-drop tracking
-    let draggedIndex = null;
-
-    // =========================================================================
-    // 2. LocalStorage Persistence & Initialization
-    // =========================================================================
-    function initAppStorage() {
-      try {
-        const savedSentences = localStorage.getItem(STORAGE_KEYS.SENTENCES);
-        if (savedSentences) {
-          const parsed = JSON.parse(savedSentences);
-          sentences = Array.isArray(parsed) ? parsed : [...DEFAULT_SENTENCES];
         } else {
-          sentences = [...DEFAULT_SENTENCES];
-          saveSentences();
+          stopBackgroundAudioKeepAlive(false);
         }
-      } catch (e) {
-        sentences = [...DEFAULT_SENTENCES];
       }
-
-      try {
-        const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-        if (savedSettings) {
-          const parsedSettings = JSON.parse(savedSettings);
-          settings = { ...DEFAULT_SETTINGS, ...(parsedSettings && typeof parsedSettings === 'object' ? parsedSettings : {}) };
-          if (settings.cpRepeatOne) {
-            settings.cpLoopAll = false;
-          }
-        } else {
-          settings = { ...DEFAULT_SETTINGS };
-          saveSettings();
-        }
-      } catch (e) {
-        settings = { ...DEFAULT_SETTINGS };
-      }
-
-      renderCategoryChips();
-      renderSentences();
-      syncSettingsUI();
-    }
-
-    function saveSentences() {
-      try {
-        localStorage.setItem(STORAGE_KEYS.SENTENCES, JSON.stringify(sentences));
-      } catch (e) {
-        showToast('기기 저장 공간 오류로 문장을 저장하지 못했습니다.');
-      }
-    }
-
-    function saveSettings() {
-      try {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
-      } catch (e) {
-        showToast('설정을 저장하지 못했습니다.');
-      }
+      showToast(settings.backgroundPlay ? '백그라운드 재생이 켜졌습니다.' : '백그라운드 재생이 꺼졌습니다.');
     }
 
     // =========================================================================
-    // 3. Gemini API Utilities (Translation & American Native TTS)
+    // 1.7. Permanent IndexedDB Storage for TTS Audio Cache
     // =========================================================================
     const TTS_DB_NAME = 'ts_note_tts_cache_v1';
     const TTS_STORE_NAME = 'audio_blobs';
     let ttsDbPromise = null;
 
-    /**
-     * Opens IndexedDB for permanent offline TTS audio storage (works in Chrome & APK WebView)
-     */
     function openTTSCacheDB() {
+      if (!('indexedDB' in window)) return Promise.resolve(null);
       if (ttsDbPromise) return ttsDbPromise;
       ttsDbPromise = new Promise((resolve) => {
-        if (!('indexedDB' in window)) {
-          resolve(null);
-          return;
-        }
         try {
-          const request = indexedDB.open(TTS_DB_NAME, 1);
-          request.onupgradeneeded = (e) => {
+          const req = indexedDB.open(TTS_DB_NAME, 1);
+          req.onupgradeneeded = (e) => {
             const db = e.target.result;
             if (!db.objectStoreNames.contains(TTS_STORE_NAME)) {
               db.createObjectStore(TTS_STORE_NAME, { keyPath: 'key' });
             }
           };
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => resolve(null);
-        } catch (e) {
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (err) {
           resolve(null);
         }
       });
       return ttsDbPromise;
     }
 
-    async function syncCachedAudioKeysFromDB() {
-      const db = await openTTSCacheDB();
-      if (!db) return;
-      return new Promise((resolve) => {
-        try {
+    function getCacheKey(text, engine, voice) {
+      return `${engine}::${voice}::${text.trim()}`;
+    }
+
+    function getCurrentEngineVoice() {
+      if (settings.ttsEngine === 'kokoro') return settings.kokoroVoice || 'af_heart';
+      if (settings.ttsEngine === 'gemini') return settings.voice || 'Zephyr';
+      return 'default';
+    }
+
+    function isSentenceAudioCached(englishText) {
+      if (!englishText) return false;
+      if (settings.ttsEngine === 'gemini') {
+        return cachedAudioKeys.has(getCacheKey(englishText, 'gemini', settings.voice || 'Zephyr'));
+      }
+      if (settings.ttsEngine === 'kokoro') {
+        return cachedAudioKeys.has(getCacheKey(englishText, 'kokoro', settings.kokoroVoice || 'af_heart'));
+      }
+      return false;
+    }
+
+    async function loadCachedAudioFromDB(cacheKey) {
+      try {
+        const db = await openTTSCacheDB();
+        if (!db) return null;
+        return await new Promise((resolve) => {
           const tx = db.transaction(TTS_STORE_NAME, 'readonly');
           const store = tx.objectStore(TTS_STORE_NAME);
-          if (typeof store.getAllKeys === 'function') {
-            const req = store.getAllKeys();
-            req.onsuccess = () => {
-              cachedAudioKeys.clear();
-              (req.result || []).forEach(k => cachedAudioKeys.add(k));
-              resolve();
-            };
-            req.onerror = () => resolve();
-          } else {
-            const req = store.openCursor();
-            cachedAudioKeys.clear();
-            req.onsuccess = (e) => {
-              const cursor = e.target.result;
-              if (cursor) {
-                cachedAudioKeys.add(cursor.key);
-                cursor.continue();
-              } else {
-                resolve();
-              }
-            };
-            req.onerror = () => resolve();
-          }
-        } catch (e) {
-          resolve();
-        }
-      });
-    }
-
-    async function getCachedAudioBlob(key) {
-      const db = await openTTSCacheDB();
-      if (!db) return null;
-      return new Promise((resolve) => {
-        try {
-          const tx = db.transaction(TTS_STORE_NAME, 'readonly');
-          const req = tx.objectStore(TTS_STORE_NAME).get(key);
+          const req = store.get(cacheKey);
           req.onsuccess = () => {
-            const blob = req.result?.blob || null;
-            if (blob) cachedAudioKeys.add(key);
-            resolve(blob);
+            if (req.result && req.result.blob) {
+              cachedAudioKeys.add(cacheKey);
+              resolve(URL.createObjectURL(req.result.blob));
+            } else {
+              resolve(null);
+            }
           };
           req.onerror = () => resolve(null);
-        } catch (e) {
-          resolve(null);
-        }
-      });
+        });
+      } catch (err) {
+        return null;
+      }
     }
 
-    async function saveCachedAudioBlob(key, blob) {
-      cachedAudioKeys.add(key);
-      renderSentences();
-      const db = await openTTSCacheDB();
-      if (!db) return;
-      return new Promise((resolve) => {
-        try {
+    async function saveCachedAudioToDB(cacheKey, blob) {
+      try {
+        cachedAudioKeys.add(cacheKey);
+        const db = await openTTSCacheDB();
+        if (!db) return;
+        await new Promise((resolve) => {
           const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
-          tx.objectStore(TTS_STORE_NAME).put({ key, blob, savedAt: Date.now() });
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch (e) {
-          resolve();
-        }
-      });
+          const store = tx.objectStore(TTS_STORE_NAME);
+          store.put({ key: cacheKey, blob, updatedAt: Date.now() });
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        });
+        updateTTSCacheBadge();
+        renderSentences();
+      } catch (err) {
+        // Ignore storage quota errors
+      }
     }
 
-    async function getCachedAudioCount() {
-      const db = await openTTSCacheDB();
-      if (!db) return 0;
-      return new Promise((resolve) => {
-        try {
+    async function syncCachedAudioKeys() {
+      try {
+        const db = await openTTSCacheDB();
+        if (!db) return;
+        await new Promise((resolve) => {
           const tx = db.transaction(TTS_STORE_NAME, 'readonly');
-          const req = tx.objectStore(TTS_STORE_NAME).count();
-          req.onsuccess = () => resolve(req.result || 0);
-          req.onerror = () => resolve(0);
-        } catch (e) {
-          resolve(0);
+          const store = tx.objectStore(TTS_STORE_NAME);
+          const req = store.getAllKeys();
+          req.onsuccess = () => {
+            cachedAudioKeys.clear();
+            if (Array.isArray(req.result)) {
+              req.result.forEach(k => cachedAudioKeys.add(String(k)));
+            }
+            resolve(true);
+          };
+          req.onerror = () => resolve(false);
+        });
+        updateTTSCacheBadge();
+        renderSentences();
+      } catch (err) {
+        // Ignore
+      }
+    }
+
+    async function updateTTSCacheBadge() {
+      const badge = document.getElementById('ttsCacheCountBadge');
+      if (!badge) return;
+      badge.textContent = `저장됨 ${cachedAudioKeys.size}개`;
+    }
+
+    async function handleClearTTSCache() {
+      try {
+        ttsAudioCache.forEach(url => {
+          try { URL.revokeObjectURL(url); } catch (e) {}
+        });
+        ttsAudioCache.clear();
+        cachedAudioKeys.clear();
+
+        const db = await openTTSCacheDB();
+        if (db) {
+          await new Promise((resolve) => {
+            const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(TTS_STORE_NAME);
+            store.clear();
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          });
         }
-      });
+        await updateTTSCacheBadge();
+        renderSentences();
+        showToast('영구 저장된 음성 캐시를 모두 비웠습니다.');
+      } catch (err) {
+        showToast('캐시 초기화 중 오류가 발생했습니다.');
+      }
     }
 
-    async function clearTTSAudioCacheDB() {
-      cachedAudioKeys.clear();
-      const db = await openTTSCacheDB();
-      if (!db) return;
-      return new Promise((resolve) => {
-        try {
-          const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
-          tx.objectStore(TTS_STORE_NAME).clear();
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch (e) {
-          resolve();
-        }
-      });
+    // =========================================================================
+    // 2. Gemini API Configuration (Runtime Key / User Key / Exponential Backoff)
+    // =========================================================================
+    const runtimeApiKey = "";
+    const GEMINI_TEXT_MODEL = "gemini-2.5-flash-preview-09-2025";
+    const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
+
+    function getActiveGeminiApiKey() {
+      const userKey = (settings.geminiApiKey || '').trim();
+      return userKey || runtimeApiKey;
     }
 
-    function getGeminiApiKey() {
-      return (settings.geminiApiKey || "").trim();
-    }
-
-    async function fetchWithRetry(url, options, maxRetries = 4) {
+    async function fetchGeminiWithBackoff(url, payload, signal) {
+      const maxRetries = 5;
       let delay = 1000;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
         try {
-          const response = await fetch(url, options);
-          if (response.ok) return response;
-          if (response.status === 429 || response.status >= 500) {
-            if (attempt < maxRetries) {
-              await new Promise(res => setTimeout(res, delay));
-              delay *= 2;
-              continue;
-            }
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal
+          });
+          if (response.ok) {
+            return await response.json();
           }
-          const httpErr = new Error(`HTTP ${response.status}`);
-          httpErr.status = response.status;
-          throw httpErr;
-        } catch (err) {
-          if (attempt < maxRetries && (!err.status || err.status === 429 || err.status >= 500)) {
-            await new Promise(res => setTimeout(res, delay));
+          if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+            await new Promise(r => setTimeout(r, delay));
             delay *= 2;
-          } else {
-            throw err;
+            continue;
           }
+          const errText = await response.text().catch(() => '');
+          throw new Error(`API Error ${response.status}: ${errText}`);
+        } catch (err) {
+          if (err.name === 'AbortError') throw err;
+          if (attempt === maxRetries) throw err;
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
         }
       }
     }
 
-    /**
-     * Automatically translates an English TOEIC Speaking sentence into natural Korean
-     * using Gemini 3 Flash Preview.
-     */
+    function isValidKoreanTranslation(text) {
+      if (!text || typeof text !== 'string') return false;
+      const trimmed = text.trim();
+      if (!trimmed || trimmed === '(번역 없음)' || trimmed === '번역 없음') return false;
+      return /[가-힣]/.test(trimmed);
+    }
+
     async function translateEnglishToKorean(englishText) {
-      const apiKey = getGeminiApiKey();
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      const activeKey = getActiveGeminiApiKey();
+      if (!activeKey) {
+        return '(API 키 미설정 - 설정에서 Gemini API 키를 입력하세요)';
+      }
+
+      const cleanEnglish = englishText.replace(/\s+/g, ' ').trim();
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${activeKey}`;
 
       const payload = {
         contents: [{
-          parts: [{ text: englishText }]
-        }],
-        systemInstruction: {
           parts: [{
-            text: "You are an expert English-to-Korean translator for TOEIC Speaking study notes. Translate the given English sentence into concise, natural Korean. Return ONLY the Korean translation without quotes, bullet points, or explanations."
+            text: `Translate the following English TOEIC Speaking sentence into natural, polite Korean. Output ONLY the Korean translation.\n\nEnglish: "${cleanEnglish}"`
           }]
+        }],
+        generationConfig: {
+          temperature: 0.1
         }
       };
 
-      const response = await fetchWithRetry(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      const result = await response.json();
-      const translated = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (!translated) {
-        throw new Error('Empty translation result');
+      const data = await fetchGeminiWithBackoff(url, payload);
+      const translated = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (!isValidKoreanTranslation(translated)) {
+        throw new Error('Empty or invalid Korean translation returned');
       }
-      return translated;
+      return translated.replace(/^["']|["']$/g, '').trim();
     }
 
-    /**
-     * Converts Base64 string to ArrayBuffer
-     */
-    function base64ToArrayBuffer(base64) {
-      const binaryString = atob(base64);
-      const len = binaryString.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
+    // Grammar check state & Gemini analyzer
+    let currentGrammarContext = {
+      mode: 'modal', // 'modal' | 'card'
+      sentenceId: null,
+      correctedText: ''
+    };
+
+    async function checkEnglishGrammarWithGemini(englishText) {
+      const activeKey = getActiveGeminiApiKey();
+      if (!activeKey) {
+        throw new Error('NO_API_KEY');
       }
-      return bytes.buffer;
+      const cleanEnglish = englishText.replace(/\s+/g, ' ').trim();
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${activeKey}`;
+
+      const payload = {
+        contents: [{
+          parts: [{
+            text: `You are an expert TOEIC Speaking tutor. Analyze the following English sentence for grammar, spelling, punctuation, and natural native-speaker phrasing.\n\nSentence: "${cleanEnglish}"`
+          }]
+        }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              isNatural: { type: "BOOLEAN" },
+              corrected: { type: "STRING" },
+              feedbackKo: { type: "STRING" },
+              changesKo: {
+                type: "ARRAY",
+                items: { type: "STRING" }
+              }
+            },
+            required: ["isNatural", "corrected", "feedbackKo", "changesKo"]
+          }
+        }
+      };
+
+      const data = await fetchGeminiWithBackoff(url, payload);
+      const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (!rawJson) throw new Error('Empty grammar response');
+      return JSON.parse(rawJson);
     }
 
-    /**
-     * Wraps raw signed 16-bit PCM audio data into a playable WAV Blob
-     */
-    function pcm16ToWavBlob(pcm16Array, sampleRate = 24000) {
+    async function openGrammarCheckFromModal() {
+      const engInput = document.getElementById('englishInput');
+      const english = engInput.value.trim();
+      if (!english) {
+        showToast('검사할 영어 문장을 먼저 입력해주세요.');
+        engInput.focus();
+        return;
+      }
+      currentGrammarContext = { mode: 'modal', sentenceId: null, correctedText: '' };
+      await runGrammarCheckModal(english);
+    }
+
+    async function openGrammarCheckForSentence(id) {
+      const sentence = sentences.find(s => s.id === id);
+      if (!sentence) return;
+      currentGrammarContext = { mode: 'card', sentenceId: id, correctedText: '' };
+      await runGrammarCheckModal(sentence.english);
+    }
+
+    async function runGrammarCheckModal(englishText) {
+      const modal = document.getElementById('grammarModal');
+      const loadingEl = document.getElementById('grammarLoading');
+      const contentEl = document.getElementById('grammarResultContent');
+
+      modal.classList.remove('hidden');
+      loadingEl.classList.remove('hidden');
+      contentEl.classList.add('hidden');
+
+      try {
+        const result = await checkEnglishGrammarWithGemini(englishText);
+        currentGrammarContext.correctedText = (result.corrected || englishText).trim();
+
+        const badge = document.getElementById('grammarStatusBadge');
+        if (result.isNatural && currentGrammarContext.correctedText.toLowerCase() === englishText.toLowerCase()) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          badge.textContent = '✓ 문법과 표현이 자연스럽습니다';
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+          badge.textContent = '✎ 더 자연스러운 표현 제안';
+        }
+
+        document.getElementById('grammarOriginalText').textContent = englishText;
+        document.getElementById('grammarCorrectedText').textContent = currentGrammarContext.correctedText;
+        document.getElementById('grammarFeedbackText').textContent = result.feedbackKo || '';
+
+        const changesList = document.getElementById('grammarChangesList');
+        changesList.innerHTML = '';
+        if (Array.isArray(result.changesKo) && result.changesKo.length > 0) {
+          result.changesKo.forEach(item => {
+            const li = document.createElement('li');
+            li.textContent = item;
+            changesList.appendChild(li);
+          });
+          changesList.classList.remove('hidden');
+        } else {
+          changesList.classList.add('hidden');
+        }
+
+        const applyBtn = document.getElementById('applyGrammarBtn');
+        if (currentGrammarContext.correctedText === englishText) {
+          applyBtn.textContent = '확인 완료';
+        } else {
+          applyBtn.textContent = '교정 문장으로 적용하기';
+        }
+
+        loadingEl.classList.add('hidden');
+        contentEl.classList.remove('hidden');
+      } catch (err) {
+        closeGrammarModal();
+        if (err.message === 'NO_API_KEY') {
+          showToast('설정에서 Gemini API 키를 먼저 입력해주세요.');
+        } else {
+          showToast('AI 문법검사 중 오류가 발생했습니다. 다시 시도해주세요.');
+        }
+      }
+    }
+
+    function closeGrammarModal() {
+      document.getElementById('grammarModal').classList.add('hidden');
+    }
+
+    function applyGrammarCorrection() {
+      const corrected = currentGrammarContext.correctedText;
+      if (!corrected) {
+        closeGrammarModal();
+        return;
+      }
+
+      if (currentGrammarContext.mode === 'modal') {
+        const engInput = document.getElementById('englishInput');
+        engInput.value = corrected;
+        showToast('교정된 영어 문장이 입력창에 적용되었습니다.');
+      } else if (currentGrammarContext.mode === 'card' && currentGrammarContext.sentenceId) {
+        const idx = sentences.findIndex(s => s.id === currentGrammarContext.sentenceId);
+        if (idx !== -1) {
+          sentences[idx].english = corrected;
+          saveSentences();
+          renderSentences();
+          showToast('교정된 문장으로 저장되었습니다.');
+        }
+      }
+      closeGrammarModal();
+    }
+
+    // =========================================================================
+    // 3. PCM16 to WAV Conversion for Gemini & Kokoro TTS Playback
+    // =========================================================================
+    function pcm16ToWavBlob(pcmInt16Array, sampleRate = 24000) {
       const numChannels = 1;
-      const bitsPerSample = 16;
-      const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
-      const blockAlign = numChannels * (bitsPerSample / 8);
-      const dataSize = pcm16Array.byteLength;
-      const buffer = new ArrayBuffer(44 + dataSize);
+      const bytesPerSample = 2;
+      const dataLength = pcmInt16Array.byteLength;
+      const buffer = new ArrayBuffer(44 + dataLength);
       const view = new DataView(buffer);
 
-      function writeString(offset, str) {
+      const writeStr = (offset, str) => {
         for (let i = 0; i < str.length; i++) {
           view.setUint8(offset + i, str.charCodeAt(i));
         }
-      }
+      };
 
-      // RIFF chunk descriptor
-      writeString(0, 'RIFF');
-      view.setUint32(4, 36 + dataSize, true);
-      writeString(8, 'WAVE');
-
-      // fmt sub-chunk
-      writeString(12, 'fmt ');
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataLength, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
       view.setUint32(16, 16, true);
       view.setUint16(20, 1, true);
       view.setUint16(22, numChannels, true);
       view.setUint32(24, sampleRate, true);
-      view.setUint32(28, byteRate, true);
-      view.setUint16(32, blockAlign, true);
-      view.setUint16(34, bitsPerSample, true);
+      view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
+      view.setUint16(32, numChannels * bytesPerSample, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataLength, true);
 
-      // data sub-chunk
-      writeString(36, 'data');
-      view.setUint32(40, dataSize, true);
-
-      // PCM samples
-      const pcmBytes = new Uint8Array(pcm16Array.buffer);
+      const pcmBytes = new Uint8Array(pcmInt16Array.buffer, pcmInt16Array.byteOffset, pcmInt16Array.byteLength);
       new Uint8Array(buffer, 44).set(pcmBytes);
 
       return new Blob([buffer], { type: 'audio/wav' });
     }
 
-    /**
-     * Fetches American English or Korean native pronunciation via Gemini TTS
-     * Uses 2-tier cache: In-memory Map -> Permanent IndexedDB -> Gemini API
-     */
-    async function fetchGeminiTTS(text, voiceName, lang = 'en') {
-      const cacheKey = `${lang}_${voiceName}_${text}`;
+    function float32ToWavBlob(float32Array, sampleRate = 24000) {
+      const pcm16 = new Int16Array(float32Array.length);
+      for (let i = 0; i < float32Array.length; i++) {
+        const s = Math.max(-1, Math.min(1, float32Array[i]));
+        pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      return pcm16ToWavBlob(pcm16, sampleRate);
+    }
+
+    function base64PcmToWavBlob(base64Data, sampleRate = 24000) {
+      const binaryString = atob(base64Data);
+      const len = binaryString.length;
+      const pcmBytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        pcmBytes[i] = binaryString.charCodeAt(i);
+      }
+      const pcm16 = new Int16Array(pcmBytes.buffer);
+      return pcm16ToWavBlob(pcm16, sampleRate);
+    }
+
+    async function fetchGeminiTTSAudioUrl(text, signal) {
+      const cacheKey = getCacheKey(text, 'gemini', settings.voice);
       if (ttsAudioCache.has(cacheKey)) {
         return ttsAudioCache.get(cacheKey);
       }
 
-      // Check permanent IndexedDB cache first (zero API quota usage)
-      const storedBlob = await getCachedAudioBlob(cacheKey);
-      if (storedBlob) {
-        const cachedUrl = URL.createObjectURL(storedBlob);
-        ttsAudioCache.set(cacheKey, cachedUrl);
-        return cachedUrl;
+      const persistedUrl = await loadCachedAudioFromDB(cacheKey);
+      if (persistedUrl) {
+        ttsAudioCache.set(cacheKey, persistedUrl);
+        return persistedUrl;
       }
 
-      const apiKey = getGeminiApiKey();
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+      const activeKey = getActiveGeminiApiKey();
+      if (!activeKey) {
+        throw new Error('NO_API_KEY');
+      }
 
-      const promptText = lang === 'ko'
-        ? `Speak clearly in natural Korean: ${text}`
-        : `Speak clearly in a natural American English accent: ${text}`;
-
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${activeKey}`;
       const payload = {
         contents: [{
-          parts: [{ text: promptText }]
+          parts: [{
+            text: `Read the following English sentence clearly in a natural American accent at a steady pace for a language learner:\n"${text}"`
+          }]
         }],
         generationConfig: {
           responseModalities: ["AUDIO"],
           speechConfig: {
             voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: voiceName || "Zephyr" }
-            }
-          }
-        },
-        model: "gemini-2.5-flash-preview-tts"
-      };
-
-      const response = await fetchWithRetry(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      }, 1);
-
-      const result = await response.json();
-      const part = result?.candidates?.[0]?.content?.parts?.[0];
-      const audioData = part?.inlineData?.data;
-      const mimeType = part?.inlineData?.mimeType || '';
-
-      if (!audioData || !mimeType.startsWith('audio/')) {
-        throw new Error('Invalid TTS audio response');
-      }
-
-      const rateMatch = mimeType.match(/rate=(\d+)/);
-      const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
-      const pcmBuffer = base64ToArrayBuffer(audioData);
-      const pcm16 = new Int16Array(pcmBuffer);
-      const wavBlob = pcm16ToWavBlob(pcm16, sampleRate);
-
-      // Persist audio permanently in IndexedDB
-      saveCachedAudioBlob(cacheKey, wavBlob).then(() => updateTTSCacheCountUI());
-
-      const audioUrl = URL.createObjectURL(wavBlob);
-      ttsAudioCache.set(cacheKey, audioUrl);
-      return audioUrl;
-    }
-
-    /**
-     * Checks English grammar & TOEIC Speaking naturalness using Gemini 3 Flash Preview
-     */
-    async function checkGrammarWithAI(englishText) {
-      const apiKey = getGeminiApiKey();
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-      const payload = {
-        contents: [{
-          parts: [{ text: `Analyze the following TOEIC Speaking English sentence for grammar errors and naturalness:\n"${englishText}"` }]
-        }],
-        systemInstruction: {
-          parts: [{
-            text: "You are a strict and helpful TOEIC Speaking English tutor. Inspect the user's English sentence for grammar, spelling, preposition, tense, or awkward phrasing errors. Provide the best natural American English corrected sentence suitable for TOEIC Speaking, and write clear feedback and specific change points in Korean."
-          }]
-        },
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              hasError: { type: "BOOLEAN" },
-              correctedSentence: { type: "STRING" },
-              feedback: { type: "STRING" },
-              changes: {
-                type: "ARRAY",
-                items: { type: "STRING" }
+              prebuiltVoiceConfig: {
+                voiceName: settings.voice || 'Zephyr'
               }
-            },
-            required: ["hasError", "correctedSentence", "feedback", "changes"]
+            }
           }
         }
       };
 
-      const response = await fetchWithRetry(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      const result = await response.json();
-      const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawJson) {
-        throw new Error('Empty grammar check response');
+      const data = await fetchGeminiWithBackoff(url, payload, signal);
+      const inlineData = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!inlineData || !inlineData.data) {
+        throw new Error('No audio returned from Gemini TTS');
       }
-      return JSON.parse(rawJson);
+
+      let sampleRate = 24000;
+      const rateMatch = inlineData.mimeType && inlineData.mimeType.match(/rate=(\d+)/);
+      if (rateMatch) {
+        sampleRate = parseInt(rateMatch[1], 10);
+      }
+
+      const wavBlob = base64PcmToWavBlob(inlineData.data, sampleRate);
+      const blobUrl = URL.createObjectURL(wavBlob);
+      ttsAudioCache.set(cacheKey, blobUrl);
+      saveCachedAudioToDB(cacheKey, wavBlob);
+      return blobUrl;
     }
 
-    /**
-     * Stops any currently playing audio (Gemini Audio or Web Speech)
-     */
-    function stopAllAudio(keepContinuous = false) {
-      if (!keepContinuous && continuousState.active) {
-        stopContinuousPlay(false);
+    // =========================================================================
+    // 3.5. Kokoro-82M Free Local AI Engine (Browser WASM Inference + Caching)
+    // =========================================================================
+    function updateKokoroProgressUI(percent, label) {
+      kokoroDownloadProgress = Math.max(0, Math.min(100, Math.round(percent)));
+      const wrapper = document.getElementById('kokoroProgressWrapper');
+      const labelEl = document.getElementById('kokoroProgressLabel');
+      const pctEl = document.getElementById('kokoroProgressPercent');
+      const barEl = document.getElementById('kokoroProgressBar');
+
+      if (wrapper) wrapper.classList.remove('hidden');
+      if (labelEl && label) labelEl.textContent = label;
+      if (pctEl) pctEl.textContent = `${kokoroDownloadProgress}%`;
+      if (barEl) barEl.style.width = `${kokoroDownloadProgress}%`;
+    }
+
+    async function ensureKokoroInstance() {
+      if (kokoroTtsInstance) return kokoroTtsInstance;
+      if (kokoroLoadingPromise) return await kokoroLoadingPromise;
+
+      kokoroLoadingPromise = (async () => {
+        try {
+          updateKokoroProgressUI(5, 'Kokoro AI 엔진 모듈 불러오는 중...');
+          let kokoroModule;
+          try {
+            kokoroModule = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+          } catch (e) {
+            kokoroModule = await import('https://esm.sh/kokoro-js@1.2.1');
+          }
+
+          const { KokoroTTS } = kokoroModule;
+          updateKokoroProgressUI(15, 'Kokoro AI 모델 다운로드 중 (최초 1회 약 85MB)...');
+
+          const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+            dtype: 'q8',
+            device: 'wasm',
+            progress_callback: (info) => {
+              if (info && typeof info.progress === 'number') {
+                const scaled = 15 + info.progress * 0.85;
+                updateKokoroProgressUI(scaled, 'Kokoro AI 모델 다운로드 중...');
+              }
+            }
+          });
+
+          kokoroTtsInstance = instance;
+          settings.kokoroDownloaded = true;
+          saveSettings();
+          updateKokoroProgressUI(100, 'Kokoro AI 준비 완료!');
+          syncSettingsUI();
+          renderSentences();
+          return instance;
+        } catch (err) {
+          kokoroLoadingPromise = null;
+          throw err;
+        }
+      })();
+
+      return await kokoroLoadingPromise;
+    }
+
+    async function preloadKokoroModel() {
+      try {
+        showToast('Kokoro AI 모델 다운로드를 시작합니다...');
+        await ensureKokoroInstance();
+        showToast('Kokoro AI 모델 다운로드 및 로드가 완료되었습니다!');
+      } catch (err) {
+        showToast('Kokoro 모델 다운로드 중 오류가 발생했습니다. 네트워크를 확인해주세요.');
       }
+    }
+
+    async function fetchKokoroTTSAudioUrl(text, signal) {
+      const voiceId = settings.kokoroVoice || 'af_heart';
+      const cacheKey = getCacheKey(text, 'kokoro', voiceId);
+      if (ttsAudioCache.has(cacheKey)) {
+        return ttsAudioCache.get(cacheKey);
+      }
+
+      const persistedUrl = await loadCachedAudioFromDB(cacheKey);
+      if (persistedUrl) {
+        ttsAudioCache.set(cacheKey, persistedUrl);
+        return persistedUrl;
+      }
+
+      const tts = await ensureKokoroInstance();
+      if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+
+      const rawAudio = await tts.generate(text, { voice: voiceId });
+      if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+
+      let wavBlob = null;
+      if (rawAudio && typeof rawAudio.toBlob === 'function') {
+        wavBlob = await rawAudio.toBlob();
+      } else if (rawAudio && rawAudio.audio) {
+        wavBlob = float32ToWavBlob(rawAudio.audio, rawAudio.sampling_rate || 24000);
+      } else {
+        throw new Error('Invalid Kokoro audio output');
+      }
+
+      const blobUrl = URL.createObjectURL(wavBlob);
+      ttsAudioCache.set(cacheKey, blobUrl);
+      saveCachedAudioToDB(cacheKey, wavBlob);
+      return blobUrl;
+    }
+
+    // =========================================================================
+    // 4. Audio Playback Controller (Single & Continuous 3-Set Playback)
+    // =========================================================================
+    function stopCurrentAudio(keepContinuous = false) {
       if (currentPlayAbort) {
-        const abortFn = currentPlayAbort;
+        currentPlayAbort.abort();
         currentPlayAbort = null;
-        abortFn();
       }
       if (currentAudio) {
+        currentAudio.pause();
         currentAudio.onended = null;
         currentAudio.onerror = null;
-        currentAudio.pause();
-        try { currentAudio.currentTime = 0; } catch (e) {}
+        currentAudio.currentTime = 0;
         currentAudio = null;
       }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
       activeUtterance = null;
-      playingSentenceId = null;
       loadingSentenceId = null;
+
+      if (!keepContinuous) {
+        playingSentenceId = null;
+        stopBackgroundAudioKeepAlive(true);
+        if (continuousState.active) {
+          stopContinuousPlay(false);
+        }
+      }
       renderSentences();
     }
 
+    function playAudioFromUrl(blobUrl, playbackRate, abortSignal) {
+      return new Promise((resolve, reject) => {
+        if (abortSignal && abortSignal.aborted) {
+          reject(new DOMException('Aborted', 'AbortError'));
+          return;
+        }
+        const audio = getSharedAudio();
+        audio.pause();
+        audio.onended = null;
+        audio.onerror = null;
+        audio.src = blobUrl;
+        audio.playbackRate = playbackRate;
+        currentAudio = audio;
+
+        const onAbort = () => {
+          audio.pause();
+          audio.onended = null;
+          audio.onerror = null;
+          if (currentAudio === audio) currentAudio = null;
+          reject(new DOMException('Aborted', 'AbortError'));
+        };
+
+        if (abortSignal) {
+          abortSignal.addEventListener('abort', onAbort, { once: true });
+        }
+
+        audio.onended = () => {
+          if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+          if (currentAudio === audio) currentAudio = null;
+          resolve();
+        };
+
+        audio.onerror = () => {
+          if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+          if (currentAudio === audio) currentAudio = null;
+          reject(new Error('Audio playback failed'));
+        };
+
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          playPromise.catch((err) => {
+            if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+            if (currentAudio === audio) currentAudio = null;
+            reject(err);
+          });
+        }
+      });
+    }
+
+    function speakWithWebSpeech(text, lang = 'en-US', rate = 1.0, abortSignal = null) {
+      return new Promise((resolve, reject) => {
+        if (abortSignal && abortSignal.aborted) {
+          reject(new DOMException('Aborted', 'AbortError'));
+          return;
+        }
+        if (!('speechSynthesis' in window)) {
+          reject(new Error('SpeechSynthesis not supported'));
+          return;
+        }
+
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        activeUtterance = utterance;
+        utterance.lang = lang;
+        utterance.rate = rate;
+
+        const voices = window.speechSynthesis.getVoices();
+        if (lang.startsWith('en')) {
+          const preferredVoice =
+            voices.find(v => v.lang === 'en-US' && (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Samantha'))) ||
+            voices.find(v => v.lang === 'en-US') ||
+            voices.find(v => v.lang.startsWith('en'));
+          if (preferredVoice) utterance.voice = preferredVoice;
+        } else if (lang.startsWith('ko')) {
+          const koVoice =
+            voices.find(v => v.lang === 'ko-KR' && (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Yuna'))) ||
+            voices.find(v => v.lang.startsWith('ko'));
+          if (koVoice) utterance.voice = koVoice;
+        }
+
+        let settled = false;
+        const finish = (fn, arg) => {
+          if (settled) return;
+          settled = true;
+          activeUtterance = null;
+          if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+          fn(arg);
+        };
+
+        const onAbort = () => {
+          window.speechSynthesis.cancel();
+          finish(reject, new DOMException('Aborted', 'AbortError'));
+        };
+
+        if (abortSignal) {
+          abortSignal.addEventListener('abort', onAbort, { once: true });
+        }
+
+        utterance.onend = () => finish(resolve);
+        utterance.onerror = (e) => {
+          if (e.error === 'interrupted' || e.error === 'canceled') {
+            finish(reject, new DOMException('Aborted', 'AbortError'));
+          } else {
+            finish(reject, e);
+          }
+        };
+
+        window.speechSynthesis.speak(utterance);
+      });
+    }
+
+    async function speakSingleSentenceOnce(sentence, abortSignal) {
+      if (settings.ttsEngine === 'gemini') {
+        try {
+          const blobUrl = await fetchGeminiTTSAudioUrl(sentence.english, abortSignal);
+          loadingSentenceId = null;
+          renderSentences();
+          await playAudioFromUrl(blobUrl, settings.speed, abortSignal);
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') throw err;
+          loadingSentenceId = null;
+          renderSentences();
+          if (err.message === 'NO_API_KEY') {
+            showToast('API 키 미설정: 기기 내장 음성으로 재생합니다.');
+          } else {
+            showToast('AI 음성 연결 지연으로 기기 내장 음성으로 전환합니다.');
+          }
+        }
+      } else if (settings.ttsEngine === 'kokoro') {
+        try {
+          if (!kokoroTtsInstance && !isSentenceAudioCached(sentence.english)) {
+            showToast('Kokoro AI 음성을 준비 중입니다...');
+          }
+          const blobUrl = await fetchKokoroTTSAudioUrl(sentence.english, abortSignal);
+          loadingSentenceId = null;
+          renderSentences();
+          await playAudioFromUrl(blobUrl, settings.speed, abortSignal);
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') throw err;
+          loadingSentenceId = null;
+          renderSentences();
+          showToast('Kokoro AI 재생 오류로 기기 내장 음성으로 전환합니다.');
+        }
+      }
+
+      loadingSentenceId = null;
+      renderSentences();
+      await speakWithWebSpeech(sentence.english, 'en-US', settings.speed, abortSignal);
+    }
+
+    async function playSingleSentence(id) {
+      if (continuousState.active) {
+        stopContinuousPlay(false);
+      }
+
+      if (playingSentenceId === id || loadingSentenceId === id) {
+        stopCurrentAudio(false);
+        return;
+      }
+
+      stopCurrentAudio(false);
+      const sentence = sentences.find(s => s.id === id);
+      if (!sentence) return;
+
+      const abortController = new AbortController();
+      currentPlayAbort = abortController;
+
+      playingSentenceId = id;
+      if (settings.ttsEngine === 'gemini' || settings.ttsEngine === 'kokoro') {
+        loadingSentenceId = id;
+      }
+      renderSentences();
+
+      try {
+        await speakSingleSentenceOnce(sentence, abortController.signal);
+      } catch (err) {
+        // Ignore abort errors
+      } finally {
+        if (currentPlayAbort === abortController) {
+          playingSentenceId = null;
+          loadingSentenceId = null;
+          currentPlayAbort = null;
+          renderSentences();
+        }
+      }
+    }
+
     // =========================================================================
-    // 3.5. Continuous Playback Engine (3 Sets/Sentence, Shuffle, Korean & Loop)
+    // 4.5. Continuous Playback Mode (3 Sets per Sentence + Background Audio)
     // =========================================================================
+    function getFilteredSentences() {
+      return sentences.filter(item => {
+        const matchesCategory = activeCategory === '전체' || item.category === activeCategory;
+        const matchesSearch = !searchQuery ||
+          item.english.toLowerCase().includes(searchQuery) ||
+          item.korean.toLowerCase().includes(searchQuery) ||
+          item.category.toLowerCase().includes(searchQuery);
+        return matchesCategory && matchesSearch;
+      });
+    }
+
+    function waitWhileContinuousPaused(runId) {
+      return new Promise((resolve, reject) => {
+        if (!continuousState.active || continuousState.runId !== runId) {
+          reject(new DOMException('Stopped', 'AbortError'));
+          return;
+        }
+        if (!continuousState.paused) {
+          resolve();
+          return;
+        }
+        continuousState.resumeResolvers.push(() => {
+          if (!continuousState.active || continuousState.runId !== runId) {
+            reject(new DOMException('Stopped', 'AbortError'));
+          } else {
+            resolve();
+          }
+        });
+      });
+    }
+
+    function sleepContinuous(ms, runId) {
+      return new Promise((resolve, reject) => {
+        let remaining = ms;
+        let stepStart = Date.now();
+
+        const timer = setInterval(() => {
+          if (!continuousState.active || continuousState.runId !== runId) {
+            clearInterval(timer);
+            reject(new DOMException('Stopped', 'AbortError'));
+            return;
+          }
+          if (continuousState.paused) {
+            stepStart = Date.now();
+            return;
+          }
+          const now = Date.now();
+          remaining -= (now - stepStart);
+          stepStart = now;
+          if (remaining <= 0) {
+            clearInterval(timer);
+            resolve();
+          }
+        }, 50);
+      });
+    }
+
     function shuffleArray(arr) {
       const copy = [...arr];
       for (let i = copy.length - 1; i > 0; i--) {
@@ -1796,329 +2105,89 @@
       return copy;
     }
 
-    function waitIfPaused(runId) {
-      if (!continuousState.paused || continuousState.runId !== runId) {
-        return Promise.resolve();
+    function buildContinuousQueue(baseList, preserveCurrentId = null) {
+      if (!settings.cpShuffle) {
+        return [...baseList];
       }
-      return new Promise(resolve => {
-        continuousState.resumeResolvers.push(resolve);
-      });
-    }
-
-    function sleepInterruptible(ms, runId) {
-      return new Promise(resolve => {
-        let elapsed = 0;
-        const step = 80;
-        const interval = setInterval(() => {
-          if (continuousState.runId !== runId || !continuousState.active) {
-            clearInterval(interval);
-            resolve();
-            return;
-          }
-          if (!continuousState.paused) {
-            elapsed += step;
-            if (elapsed >= ms) {
-              clearInterval(interval);
-              resolve();
-            }
-          }
-        }, step);
-      });
-    }
-
-    function playWebSpeechUtteranceAsync(text, lang, runId) {
-      return new Promise(resolve => {
-        if (!('speechSynthesis' in window) || !text) {
-          resolve();
-          return;
-        }
-
-        let settled = false;
-        let watchdogTimer = null;
-        let resumePingTimer = null;
-        let startupCheckTimer = null;
-        let pausedByUser = false;
-
-        const finish = () => {
-          if (!settled) {
-            settled = true;
-            if (watchdogTimer) clearTimeout(watchdogTimer);
-            if (resumePingTimer) clearInterval(resumePingTimer);
-            if (startupCheckTimer) clearTimeout(startupCheckTimer);
-            if (currentPlayAbort === finish) currentPlayAbort = null;
-            if (continuousState.onPauseActiveSpeech === pauseSpeech) {
-              continuousState.onPauseActiveSpeech = null;
-            }
-            activeUtterance = null;
-            resolve();
-          }
-        };
-
-        const pauseSpeech = () => {
-          if (settled) return;
-          pausedByUser = true;
-          if (watchdogTimer) {
-            clearTimeout(watchdogTimer);
-            watchdogTimer = null;
-          }
-          if (resumePingTimer) {
-            clearInterval(resumePingTimer);
-            resumePingTimer = null;
-          }
-          if (startupCheckTimer) {
-            clearTimeout(startupCheckTimer);
-            startupCheckTimer = null;
-          }
-          try {
-            window.speechSynthesis.cancel();
-          } catch (e) {}
-          activeUtterance = null;
-
-          waitIfPaused(runId).then(() => {
-            if (settled || continuousState.runId !== runId || !continuousState.active) {
-              finish();
-              return;
-            }
-            pausedByUser = false;
-            startSpeaking();
-          });
-        };
-
-        currentPlayAbort = finish;
-        continuousState.onPauseActiveSpeech = pauseSpeech;
-
-        const startSpeaking = (isRetry = false) => {
-          if (settled || continuousState.runId !== runId || !continuousState.active) {
-            finish();
-            return;
-          }
-          if (continuousState.paused) {
-            pauseSpeech();
-            return;
-          }
-
-          startBackgroundAudioKeepAlive();
-          updateMediaSessionMetadata();
-
-          const utterance = new SpeechSynthesisUtterance(text);
-          activeUtterance = utterance;
-          utterance.lang = lang === 'ko' ? 'ko-KR' : 'en-US';
-          utterance.rate = lang === 'ko' ? Math.min(1.15, Math.max(0.95, settings.speed)) : settings.speed;
-
-          const voices = window.speechSynthesis.getVoices();
-          if (lang === 'ko') {
-            const koVoice = voices.find(v => v.lang.startsWith('ko'));
-            if (koVoice) utterance.voice = koVoice;
-          } else {
-            const usVoice =
-              voices.find(v => v.lang === 'en-US' && (v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Natural'))) ||
-              voices.find(v => v.lang === 'en-US' || v.lang === 'en_US');
-            if (usVoice) utterance.voice = usVoice;
-          }
-
-          utterance.onend = () => {
-            if (pausedByUser || continuousState.paused) return;
-            finish();
-          };
-          utterance.onerror = () => {
-            if (pausedByUser || continuousState.paused) return;
-            finish();
-          };
-
-          if (resumePingTimer) clearInterval(resumePingTimer);
-          resumePingTimer = setInterval(() => {
-            if (!settled && !pausedByUser && !continuousState.paused && window.speechSynthesis.speaking) {
-              try { window.speechSynthesis.resume(); } catch (e) {}
-            }
-          }, 5000);
-
-          if (startupCheckTimer) clearTimeout(startupCheckTimer);
-          startupCheckTimer = setTimeout(() => {
-            if (!settled && !pausedByUser && !continuousState.paused && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-              if (!isRetry) {
-                startSpeaking(true);
-              } else {
-                finish();
-              }
-            }
-          }, 1500);
-
-          const estimatedMs = Math.max(4000, Math.min(25000, text.length * 240));
-          const checkWatchdog = () => {
-            if (settled || pausedByUser || continuousState.paused) return;
-            if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-              finish();
-            } else {
-              watchdogTimer = setTimeout(checkWatchdog, 600);
-            }
-          };
-          watchdogTimer = setTimeout(checkWatchdog, estimatedMs);
-
-          try {
-            window.speechSynthesis.speak(utterance);
-          } catch (e) {
-            finish();
-          }
-        };
-
-        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-          window.speechSynthesis.cancel();
-          setTimeout(() => startSpeaking(false), 60);
-        } else {
-          startSpeaking(false);
-        }
-      });
-    }
-
-    async function playUtteranceAsync(text, lang, runId) {
-      if (!text || continuousState.runId !== runId || !continuousState.active) return;
-
-      await waitIfPaused(runId);
-      if (continuousState.runId !== runId || !continuousState.active) return;
-
-      if (settings.ttsEngine === 'webspeech') {
-        await playWebSpeechUtteranceAsync(text, lang, runId);
-        return;
+      if (!preserveCurrentId) {
+        return shuffleArray(baseList);
       }
+      const currentItem = baseList.find(s => s.id === preserveCurrentId);
+      const others = shuffleArray(baseList.filter(s => s.id !== preserveCurrentId));
+      return currentItem ? [currentItem, ...others] : others;
+    }
 
-      try {
-        const audioUrl = settings.ttsEngine === 'kokoro'
-          ? await fetchKokoroTTS(text, settings.kokoroVoice)
-          : await fetchGeminiTTS(text, settings.voice, lang);
-        if (continuousState.runId !== runId || !continuousState.active) return;
-        await waitIfPaused(runId);
-        if (continuousState.runId !== runId || !continuousState.active) return;
+    function updateContinuousOptionsCollapseUI() {
+      const panel = document.getElementById('cpOptionsPanel');
+      const label = document.getElementById('cpOptionsToggleLabel');
+      const chevron = document.getElementById('cpOptionsChevron');
+      const expanded = settings.cpOptionsExpanded !== false;
 
-        let playbackFailed = false;
-        await new Promise((resolve) => {
-          const audio = getSharedAudio();
-          audio.pause();
-          audio.onended = null;
-          audio.onerror = null;
-          audio.src = audioUrl;
-          audio.playbackRate = lang === 'ko' ? Math.min(1.15, Math.max(0.95, settings.speed)) : settings.speed;
-          currentAudio = audio;
-
-          let settled = false;
-          const done = (isError = false) => {
-            if (settled) return;
-            settled = true;
-            if (isError) playbackFailed = true;
-            audio.onended = null;
-            audio.onerror = null;
-            if (currentPlayAbort === abortDone) currentPlayAbort = null;
-            if (continuousState.onResumeActiveAudio === resumeAudio) {
-              continuousState.onResumeActiveAudio = null;
-            }
-            if (currentAudio === audio) currentAudio = null;
-            resolve();
-          };
-          const abortDone = () => done(false);
-          const resumeAudio = () => {
-            if (settled) return;
-            if (audio.ended) {
-              done(false);
-              return;
-            }
-            const p = audio.play();
-            if (p && typeof p.catch === 'function') {
-              p.catch(() => {
-                try {
-                  audio.currentTime = 0;
-                  const retry = audio.play();
-                  if (retry && typeof retry.catch === 'function') {
-                    retry.catch(() => done(true));
-                  }
-                } catch (e) {
-                  done(true);
-                }
-              });
-            }
-          };
-
-          currentPlayAbort = abortDone;
-          continuousState.onResumeActiveAudio = resumeAudio;
-
-          audio.onended = () => done(false);
-          audio.onerror = () => done(true);
-
-          if (continuousState.paused) {
-            return;
-          }
-
-          const playPromise = audio.play();
-          if (playPromise && typeof playPromise.catch === 'function') {
-            playPromise.catch(() => done(true));
-          }
-        });
-
-        if (playbackFailed && continuousState.runId === runId && continuousState.active) {
-          await playWebSpeechUtteranceAsync(text, lang, runId);
-        }
-      } catch (err) {
-        if (continuousState.runId === runId && continuousState.active) {
-          await playWebSpeechUtteranceAsync(text, lang, runId);
-        }
+      if (panel) {
+        panel.classList.toggle('hidden', !expanded);
+      }
+      if (label) {
+        label.textContent = expanded ? '접기' : '펼치기';
+      }
+      if (chevron) {
+        chevron.style.transform = expanded ? 'rotate(0deg)' : 'rotate(180deg)';
       }
     }
 
-    function isValidKoreanTranslation(text) {
-      const trimmed = (text || '').trim();
-      return Boolean(trimmed && !trimmed.startsWith('(자동 번역 실패') && trimmed !== '번역 없음');
+    function toggleContinuousOptionsSection() {
+      settings.cpOptionsExpanded = settings.cpOptionsExpanded === false;
+      saveSettings();
+      updateContinuousOptionsCollapseUI();
     }
 
-    function renderActiveOptionIcons() {
+    function renderContinuousActiveOptionIcons() {
       const container = document.getElementById('cpActiveOptionIcons');
       if (!container) return;
 
-      const pills = [];
-      const pillClass = 'h-[26px] w-[26px] rounded-lg bg-zinc-900 border border-zinc-800 text-blue-300 inline-flex items-center justify-center shrink-0';
+      const icons = [];
+      const isKokoroMode = settings.ttsEngine === 'kokoro';
 
-      // 1. 한국어 함께 읽기 아이콘 (Kokoro 모드에서는 한국어 읽기 미지원)
-      if (settings.cpReadKorean && settings.ttsEngine !== 'kokoro') {
-        pills.push(`
-          <span class="${pillClass}" title="한국어 함께 읽기">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      if (settings.cpReadKorean && !isKokoroMode) {
+        icons.push(`
+          <span title="한국어 함께 읽기 켜짐" class="w-[26px] h-[26px] inline-flex items-center justify-center rounded-lg bg-zinc-900 text-blue-300 border border-zinc-800 shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>
             </svg>
           </span>
         `);
       }
 
-      // 2. 셔플 (랜덤 순서) 아이콘
       if (settings.cpShuffle) {
-        pills.push(`
-          <span class="${pillClass}" title="셔플 (랜덤 순서)">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        icons.push(`
+          <span title="셔플 (랜덤 순서) 켜짐" class="w-[26px] h-[26px] inline-flex items-center justify-center rounded-lg bg-zinc-900 text-blue-300 border border-zinc-800 shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/>
             </svg>
           </span>
         `);
       }
 
-      // 3. 전체 반복 재생 아이콘
       if (settings.cpLoopAll) {
-        pills.push(`
-          <span class="${pillClass}" title="전체 반복 재생">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        icons.push(`
+          <span title="전체 반복 재생 켜짐" class="w-[26px] h-[26px] inline-flex items-center justify-center rounded-lg bg-zinc-900 text-blue-300 border border-zinc-800 shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>
             </svg>
           </span>
         `);
       }
 
-      // 4. 한문장 반복 재생 아이콘
       if (settings.cpRepeatOne) {
-        pills.push(`
-          <span class="${pillClass}" title="한문장 반복 재생">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        icons.push(`
+          <span title="한문장 반복 재생 켜짐" class="w-[26px] h-[26px] inline-flex items-center justify-center rounded-lg bg-zinc-900 text-blue-300 border border-zinc-800 shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/>
             </svg>
           </span>
         `);
       }
 
-      container.innerHTML = pills.join('');
+      container.innerHTML = icons.join('');
     }
 
     function updateContinuousModalUI() {
@@ -2127,152 +2196,129 @@
         modal.classList.add('hidden');
         return;
       }
-      modal.classList.remove('hidden');
 
+      modal.classList.remove('hidden');
+      updateFullscreenUI();
       const item = continuousState.queue[continuousState.index];
-      const dot = document.getElementById('cpStatusDot');
-      const title = document.getElementById('cpStatusTitle');
+      if (!item) return;
+
+      const statusDot = document.getElementById('cpStatusDot');
+      const statusTitle = document.getElementById('cpStatusTitle');
       const progressBadge = document.getElementById('cpProgressBadge');
       const setBadge = document.getElementById('cpSetBadge');
       const langBadge = document.getElementById('cpLangBadge');
-      const engEl = document.getElementById('cpEnglishText');
-      const korEl = document.getElementById('cpKoreanText');
-      const readKoreanCheckbox = document.getElementById('cpReadKoreanCheckbox');
-      const readKoreanLabel = document.getElementById('cpReadKoreanLabel');
-      const readKoreanLabelText = document.getElementById('cpReadKoreanLabelText');
+      const engText = document.getElementById('cpEnglishText');
+      const koText = document.getElementById('cpKoreanText');
+      const pauseResumeIcon = document.getElementById('cpPauseResumeIcon');
+      const pauseResumeText = document.getElementById('cpPauseResumeText');
+      const readKoCheckbox = document.getElementById('cpReadKoreanCheckbox');
+      const readKoLabel = document.getElementById('cpReadKoreanLabel');
+      const readKoLabelText = document.getElementById('cpReadKoreanLabelText');
       const shuffleCheckbox = document.getElementById('cpShuffleCheckbox');
       const loopAllCheckbox = document.getElementById('cpLoopAllCheckbox');
       const repeatOneCheckbox = document.getElementById('cpRepeatOneCheckbox');
-      const optionsPanel = document.getElementById('cpOptionsPanel');
-      const optionsToggleLabel = document.getElementById('cpOptionsToggleLabel');
-      const optionsChevron = document.getElementById('cpOptionsChevron');
-      const pauseBtnText = document.getElementById('cpPauseResumeText');
-      const pauseBtnIcon = document.getElementById('cpPauseResumeIcon');
-
-      const isOptionsExpanded = settings.cpOptionsExpanded !== false;
-      if (optionsPanel) {
-        optionsPanel.classList.toggle('hidden', !isOptionsExpanded);
-        optionsPanel.classList.toggle('grid', isOptionsExpanded);
-      }
-      if (optionsToggleLabel) {
-        optionsToggleLabel.textContent = isOptionsExpanded ? '접기' : '펼치기';
-      }
-      if (optionsChevron) {
-        optionsChevron.style.transform = isOptionsExpanded ? 'rotate(0deg)' : 'rotate(180deg)';
-      }
 
       const isKokoroMode = settings.ttsEngine === 'kokoro';
-      if (readKoreanCheckbox) {
-        readKoreanCheckbox.checked = !isKokoroMode && Boolean(settings.cpReadKorean);
-        readKoreanCheckbox.disabled = isKokoroMode;
+
+      if (readKoCheckbox) {
+        readKoCheckbox.checked = Boolean(settings.cpReadKorean) && !isKokoroMode;
+        readKoCheckbox.disabled = isKokoroMode;
       }
-      if (readKoreanLabel && readKoreanLabelText) {
+      if (readKoLabel && readKoLabelText) {
         if (isKokoroMode) {
-          readKoreanLabel.className = 'flex items-center justify-between bg-zinc-900/40 border border-zinc-800/60 rounded-xl px-3 py-2.5 opacity-50 cursor-not-allowed select-none';
-          readKoreanLabelText.textContent = '한국어 읽기 (미지원)';
+          readKoLabel.classList.add('opacity-45', 'cursor-not-allowed');
+          readKoLabelText.textContent = '한국어 읽기 (미지원)';
         } else {
-          readKoreanLabel.className = 'flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3 py-2.5 cursor-pointer select-none touch-manipulation';
-          readKoreanLabelText.textContent = '한국어 함께 읽기';
+          readKoLabel.classList.remove('opacity-45', 'cursor-not-allowed');
+          readKoLabelText.textContent = '한국어 함께 읽기';
         }
       }
-      if (shuffleCheckbox) {
-        shuffleCheckbox.checked = Boolean(settings.cpShuffle);
-      }
-      if (loopAllCheckbox) {
-        loopAllCheckbox.checked = Boolean(settings.cpLoopAll);
-      }
-      if (repeatOneCheckbox) {
-        repeatOneCheckbox.checked = Boolean(settings.cpRepeatOne);
-      }
+
+      if (shuffleCheckbox) shuffleCheckbox.checked = Boolean(settings.cpShuffle);
+      if (loopAllCheckbox) loopAllCheckbox.checked = Boolean(settings.cpLoopAll);
+      if (repeatOneCheckbox) repeatOneCheckbox.checked = Boolean(settings.cpRepeatOne);
+
+      updateContinuousOptionsCollapseUI();
+      updateContinuousWakeLockBadge();
+      updateContinuousBackgroundBadge();
+      renderContinuousActiveOptionIcons();
 
       if (continuousState.paused) {
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
-        title.textContent = '연속재생 일시정지됨';
-        pauseBtnText.textContent = '재개';
-        pauseBtnIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 translate-x-[1px]" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+        statusTitle.textContent = '일시정지됨';
+        pauseResumeIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
+        pauseResumeText.textContent = '계속 재생';
       } else {
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse';
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse shrink-0';
         if (settings.cpRepeatOne) {
-          title.textContent = '한문장 반복 재생 중입니다';
+          statusTitle.textContent = '한문장 반복 재생 중입니다';
         } else if (settings.cpShuffle) {
-          title.textContent = '셔플 연속재생 중입니다';
+          statusTitle.textContent = continuousState.loopCount > 1 ? `셔플 연속재생 중 (${continuousState.loopCount}회차)` : '셔플 연속재생 중입니다';
         } else {
-          title.textContent = '연속재생 중입니다';
+          statusTitle.textContent = continuousState.loopCount > 1 ? `연속재생 중 (${continuousState.loopCount}회차)` : '연속재생 중입니다';
         }
-        pauseBtnText.textContent = '일시정지';
-        pauseBtnIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
+        pauseResumeIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
+        pauseResumeText.textContent = '일시정지';
       }
 
-      progressBadge.textContent = continuousState.loopCount > 1
+      progressBadge.textContent = settings.cpLoopAll && continuousState.loopCount > 1
         ? `${continuousState.index + 1} / ${continuousState.queue.length} (${continuousState.loopCount}회차)`
         : `${continuousState.index + 1} / ${continuousState.queue.length}`;
+
       setBadge.textContent = `${continuousState.setNum} / ${continuousState.totalSets}`;
-      langBadge.textContent = continuousState.currentLang === 'en' ? '🇺🇸 영어' : '🇰🇷 한국어';
-      langBadge.classList.toggle('animate-slow-fade', !continuousState.paused);
 
-      if (item) {
-        engEl.textContent = item.english;
-        korEl.textContent = isValidKoreanTranslation(item.korean) ? item.korean : '번역 없음';
+      if (continuousState.currentLang === 'ko' && settings.cpReadKorean && !isKokoroMode) {
+        langBadge.textContent = '🇰🇷 한국어';
+        langBadge.className = continuousState.paused
+          ? 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0'
+          : 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0 animate-slow-fade';
+      } else {
+        langBadge.textContent = '🇺🇸 영어';
+        langBadge.className = continuousState.paused
+          ? 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800 shrink-0'
+          : 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800 shrink-0 animate-slow-fade';
       }
 
-      const bgPlayBadge = document.getElementById('cpBackgroundPlayBadge');
-      if (bgPlayBadge) {
-        const showBgBadge = Boolean(settings.backgroundPlay) && settings.ttsEngine !== 'webspeech';
-        bgPlayBadge.classList.toggle('hidden', !showBgBadge);
-        if (showBgBadge) {
-          if (continuousState.paused) {
-            bgPlayBadge.className = 'h-[26px] inline-flex items-center gap-1 px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-400 border border-zinc-800 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
-          } else {
-            bgPlayBadge.className = 'h-[26px] inline-flex items-center gap-1 px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
-          }
-        }
-      }
-
-      updateContinuousWakeLockBadge();
-      renderActiveOptionIcons();
-      updateFullscreenUI();
+      engText.textContent = item.english;
+      koText.textContent = isValidKoreanTranslation(item.korean) ? item.korean : '(한글 번역 없음)';
       updateMediaSessionMetadata();
     }
 
-    function toggleContinuousOptionsSection() {
-      settings.cpOptionsExpanded = !(settings.cpOptionsExpanded !== false);
-      saveSettings();
-      updateContinuousModalUI();
-    }
-
     function toggleContinuousReadKorean(checked) {
+      if (settings.ttsEngine === 'kokoro') {
+        settings.cpReadKorean = false;
+        saveSettings();
+        updateContinuousModalUI();
+        showToast('Kokoro 무료 AI는 한국어 읽기를 지원하지 않습니다.');
+        return;
+      }
       settings.cpReadKorean = Boolean(checked);
       saveSettings();
+      if (!settings.cpReadKorean && continuousState.active && continuousState.currentLang === 'ko') {
+        continuousState.currentLang = 'en';
+        if (currentPlayAbort) {
+          currentPlayAbort.abort();
+        }
+      }
       updateContinuousModalUI();
+      showToast(settings.cpReadKorean ? '한국어 함께 읽기가 켜졌습니다.' : '영어 문장만 3회씩 재생합니다.');
     }
 
     function toggleContinuousShuffle(checked) {
       settings.cpShuffle = Boolean(checked);
       saveSettings();
 
-      if (continuousState.active) {
+      if (continuousState.active && continuousState.queue.length > 0) {
         const currentItem = continuousState.queue[continuousState.index];
-        const filtered = getFilteredSentences();
-        if (filtered.length > 0) {
-          if (settings.cpShuffle) {
-            if (currentItem) {
-              const rest = filtered.filter(s => s.id !== currentItem.id);
-              continuousState.queue = [currentItem, ...shuffleArray(rest)];
-              continuousState.index = 0;
-            } else {
-              continuousState.queue = shuffleArray(filtered);
-              continuousState.index = 0;
-            }
-          } else {
-            continuousState.queue = [...filtered];
-            const foundIdx = currentItem
-              ? continuousState.queue.findIndex(s => s.id === currentItem.id)
-              : 0;
-            continuousState.index = foundIdx >= 0 ? foundIdx : 0;
-          }
-        }
-        updateContinuousModalUI();
+        const baseList = getFilteredSentences();
+        const sourceList = baseList.length > 0 ? baseList : sentences;
+        continuousState.queue = buildContinuousQueue(sourceList, currentItem ? currentItem.id : null);
+        const newIdx = currentItem ? continuousState.queue.findIndex(s => s.id === currentItem.id) : 0;
+        continuousState.index = newIdx >= 0 ? newIdx : 0;
       }
+
+      updateContinuousModalUI();
+      showToast(settings.cpShuffle ? '셔플(랜덤 순서) 재생이 켜졌습니다.' : '순서대로 재생합니다.');
     }
 
     function toggleContinuousLoopAll(checked) {
@@ -2282,6 +2328,7 @@
       }
       saveSettings();
       updateContinuousModalUI();
+      showToast(settings.cpLoopAll ? '전체 반복 재생이 켜졌습니다.' : '1회차 완료 시 자동 종료됩니다.');
     }
 
     function toggleContinuousRepeatOne(checked) {
@@ -2291,132 +2338,206 @@
       }
       saveSettings();
       updateContinuousModalUI();
+      showToast(settings.cpRepeatOne ? '현재 문장을 계속 반복 재생합니다.' : '한문장 반복 재생이 해제되었습니다.');
     }
 
-    async function runContinuousLoop(runId) {
+    async function speakContinuousStep(text, lang, runId, sentenceObj = null) {
+      while (continuousState.active && continuousState.runId === runId) {
+        await waitWhileContinuousPaused(runId);
+
+        const stepAbort = new AbortController();
+        currentPlayAbort = stepAbort;
+        let pausedThisStep = false;
+
+        continuousState.onPauseActiveSpeech = () => {
+          pausedThisStep = true;
+          stepAbort.abort();
+        };
+
+        try {
+          if (lang === 'en') {
+            if (settings.ttsEngine === 'gemini') {
+              try {
+                const blobUrl = await fetchGeminiTTSAudioUrl(text, stepAbort.signal);
+                await playAudioFromUrl(blobUrl, settings.speed, stepAbort.signal);
+                return;
+              } catch (err) {
+                if (err.name === 'AbortError') throw err;
+              }
+            } else if (settings.ttsEngine === 'kokoro') {
+              try {
+                const blobUrl = await fetchKokoroTTSAudioUrl(text, stepAbort.signal);
+                await playAudioFromUrl(blobUrl, settings.speed, stepAbort.signal);
+                return;
+              } catch (err) {
+                if (err.name === 'AbortError') throw err;
+              }
+            }
+            await speakWithWebSpeech(text, 'en-US', settings.speed, stepAbort.signal);
+            return;
+          } else {
+            await speakWithWebSpeech(text, 'ko-KR', Math.min(1.15, Math.max(0.95, settings.speed)), stepAbort.signal);
+            return;
+          }
+        } catch (err) {
+          if (pausedThisStep || continuousState.paused) {
+            continue;
+          }
+          if (err.name === 'AbortError') {
+            throw err;
+          }
+          return;
+        } finally {
+          continuousState.onPauseActiveSpeech = null;
+          if (currentPlayAbort === stepAbort) {
+            currentPlayAbort = null;
+          }
+        }
+      }
+    }
+
+    async function runContinuousPlayLoop(runId) {
       while (continuousState.active && continuousState.runId === runId) {
         if (continuousState.index >= continuousState.queue.length) {
-          if (settings.cpLoopAll) {
-            const latestList = getFilteredSentences();
-            if (latestList.length === 0) break;
-
-            const prevLastId = continuousState.queue[continuousState.queue.length - 1]?.id;
-            let nextQueue = settings.cpShuffle ? shuffleArray(latestList) : [...latestList];
-            if (settings.cpShuffle && nextQueue.length > 1 && nextQueue[0].id === prevLastId) {
-              [nextQueue[0], nextQueue[1]] = [nextQueue[1], nextQueue[0]];
-            }
-
-            continuousState.queue = nextQueue;
+          if (settings.cpLoopAll && continuousState.queue.length > 0) {
+            continuousState.loopCount += 1;
+            const baseList = getFilteredSentences();
+            const sourceList = baseList.length > 0 ? baseList : sentences;
+            continuousState.queue = buildContinuousQueue(sourceList);
             continuousState.index = 0;
             continuousState.setNum = 1;
-            continuousState.loopCount += 1;
             updateContinuousModalUI();
             continue;
           } else {
-            showToast('모든 문장의 연속재생이 완료되었습니다.');
             stopContinuousPlay(false);
+            showToast('전체 문장 연속재생을 완료했습니다.');
             return;
           }
         }
 
         const item = continuousState.queue[continuousState.index];
-        if (!item) {
-          continuousState.index += 1;
-          continue;
-        }
+        playingSentenceId = item.id;
+        renderSentences();
 
-        for (let set = 1; set <= continuousState.totalSets; set++) {
-          if (!continuousState.active || continuousState.runId !== runId) return;
+        let sentenceKorean = item.korean;
+        const isKokoroMode = settings.ttsEngine === 'kokoro';
 
-          continuousState.setNum = set;
-          continuousState.currentLang = 'en';
-          updateContinuousModalUI();
-
-          await playUtteranceAsync(item.english, 'en', runId);
-          if (!continuousState.active || continuousState.runId !== runId) return;
-
-          await sleepInterruptible(450, runId);
-          if (!continuousState.active || continuousState.runId !== runId) return;
-
-          if (settings.ttsEngine !== 'kokoro' && settings.cpReadKorean && isValidKoreanTranslation(item.korean)) {
-            continuousState.currentLang = 'ko';
-            updateContinuousModalUI();
-
-            await playUtteranceAsync(item.korean, 'ko', runId);
-            if (!continuousState.active || continuousState.runId !== runId) return;
-
-            await sleepInterruptible(450, runId);
-            if (!continuousState.active || continuousState.runId !== runId) return;
-          }
-
-          if (set < continuousState.totalSets) {
-            await sleepInterruptible(550, runId);
+        if (settings.cpReadKorean && !isKokoroMode && !isValidKoreanTranslation(sentenceKorean)) {
+          try {
+            const autoKo = await translateEnglishToKorean(item.english);
+            if (isValidKoreanTranslation(autoKo)) {
+              sentenceKorean = autoKo;
+              item.korean = autoKo;
+              const origIdx = sentences.findIndex(s => s.id === item.id);
+              if (origIdx !== -1) {
+                sentences[origIdx].korean = autoKo;
+                saveSentences();
+              }
+            }
+          } catch (e) {
+            // Proceed with English if offline
           }
         }
 
         if (!continuousState.active || continuousState.runId !== runId) return;
 
-        await sleepInterruptible(750, runId);
+        for (let set = continuousState.setNum; set <= continuousState.totalSets; set++) {
+          if (!continuousState.active || continuousState.runId !== runId) return;
+          continuousState.setNum = set;
+
+          // Step A: English Sentence
+          continuousState.currentLang = 'en';
+          updateContinuousModalUI();
+          try {
+            await speakContinuousStep(item.english, 'en', runId, item);
+          } catch (err) {
+            return;
+          }
+
+          if (!continuousState.active || continuousState.runId !== runId) return;
+
+          // Step B: Korean Translation (only if enabled & supported by current engine)
+          if (settings.cpReadKorean && !isKokoroMode && isValidKoreanTranslation(sentenceKorean)) {
+            try {
+              await sleepContinuous(350, runId);
+            } catch (err) {
+              return;
+            }
+
+            if (!continuousState.active || continuousState.runId !== runId) return;
+
+            continuousState.currentLang = 'ko';
+            updateContinuousModalUI();
+            try {
+              await speakContinuousStep(sentenceKorean, 'ko', runId, item);
+            } catch (err) {
+              return;
+            }
+
+            if (!continuousState.active || continuousState.runId !== runId) return;
+          }
+
+          if (set < continuousState.totalSets) {
+            try {
+              await sleepContinuous(650, runId);
+            } catch (err) {
+              return;
+            }
+          }
+        }
+
+        if (!continuousState.active || continuousState.runId !== runId) return;
+
+        try {
+          await sleepContinuous(850, runId);
+        } catch (err) {
+          return;
+        }
+
         if (!continuousState.active || continuousState.runId !== runId) return;
 
         if (!settings.cpRepeatOne) {
           continuousState.index += 1;
         }
         continuousState.setNum = 1;
-        continuousState.currentLang = 'en';
       }
     }
 
     function startContinuousPlay() {
-      const list = getFilteredSentences();
-      if (list.length === 0) {
-        showToast('재생할 문장이 없습니다.');
-        return;
-      }
-
       if (isReorderMode) {
         toggleReorderMode();
       }
-
-      // Unlock shared audio element & start silent background keep-alive audio if enabled
-      try {
-        const audio = getSharedAudio();
-        audio.muted = true;
-        const p = audio.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            audio.pause();
-            audio.muted = false;
-          }).catch(() => {
-            audio.muted = false;
-          });
-        } else {
-          audio.muted = false;
-        }
-      } catch (e) {}
-
-      if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
-        startBackgroundAudioKeepAlive();
-      } else {
-        stopBackgroundAudioKeepAlive(true);
+      const targetList = getFilteredSentences();
+      if (targetList.length === 0) {
+        showToast('연속재생할 문장이 없습니다.');
+        return;
       }
 
+      stopCurrentAudio(false);
+
+      // Unlock shared audio element immediately on user gesture
+      try {
+        const sa = getSharedAudio();
+        sa.load();
+      } catch (e) {}
+
+      startBackgroundAudioKeepAlive();
+
+      const runId = Date.now();
       continuousState.active = true;
       continuousState.paused = false;
-      continuousState.runId += 1;
-      continuousState.queue = settings.cpShuffle ? shuffleArray(list) : [...list];
+      continuousState.runId = runId;
+      continuousState.queue = buildContinuousQueue(targetList);
       continuousState.index = 0;
       continuousState.setNum = 1;
       continuousState.totalSets = 3;
       continuousState.loopCount = 1;
       continuousState.currentLang = 'en';
       continuousState.resumeResolvers = [];
-      continuousState.onPauseActiveSpeech = null;
-      continuousState.onResumeActiveAudio = null;
 
+      acquireScreenWakeLock(settings.wakeLockMinutes);
       updateContinuousModalUI();
-      acquireScreenWakeLock(true);
-      runContinuousLoop(continuousState.runId);
+      runContinuousPlayLoop(runId);
     }
 
     function togglePauseContinuousPlay() {
@@ -2424,265 +2545,206 @@
 
       if (!continuousState.paused) {
         continuousState.paused = true;
-        releaseScreenWakeLock(false);
         stopBackgroundAudioKeepAlive(false);
         if (currentAudio && !currentAudio.paused) {
           currentAudio.pause();
-        }
-        if (typeof continuousState.onPauseActiveSpeech === 'function') {
+          continuousState.onResumeActiveAudio = () => {
+            if (currentAudio && continuousState.active && !continuousState.paused) {
+              currentAudio.play().catch(() => {});
+            }
+          };
+        } else if (continuousState.onPauseActiveSpeech) {
           continuousState.onPauseActiveSpeech();
         }
+        releaseScreenWakeLock();
         updateContinuousModalUI();
       } else {
         continuousState.paused = false;
-        if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
-          startBackgroundAudioKeepAlive();
-        }
-        acquireScreenWakeLock(false);
-        const resolvers = continuousState.resumeResolvers.splice(0);
-        resolvers.forEach(fn => fn());
-
-        if (typeof continuousState.onResumeActiveAudio === 'function') {
-          continuousState.onResumeActiveAudio();
-        } else if (currentAudio && currentAudio.paused && !currentAudio.ended) {
-          currentAudio.play().catch(() => {});
+        startBackgroundAudioKeepAlive();
+        if (settings.wakeLockMinutes > 0) {
+          acquireScreenWakeLock(settings.wakeLockMinutes);
         }
         updateContinuousModalUI();
+        if (continuousState.onResumeActiveAudio) {
+          const resumeAudioFn = continuousState.onResumeActiveAudio;
+          continuousState.onResumeActiveAudio = null;
+          resumeAudioFn();
+        }
+        const resolvers = [...continuousState.resumeResolvers];
+        continuousState.resumeResolvers = [];
+        resolvers.forEach(fn => fn());
       }
     }
 
     function skipContinuousSentence(delta) {
-      if (!continuousState.active) return;
+      if (!continuousState.active || continuousState.queue.length === 0) return;
+
       let nextIndex = continuousState.index + delta;
+      if (nextIndex < 0) nextIndex = continuousState.queue.length - 1;
+      if (nextIndex >= continuousState.queue.length) nextIndex = 0;
 
-      if (nextIndex < 0) {
-        showToast('첫 번째 문장입니다.');
-        return;
+      if (currentPlayAbort) {
+        currentPlayAbort.abort();
+        currentPlayAbort = null;
       }
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      continuousState.onResumeActiveAudio = null;
 
-      if (nextIndex >= continuousState.queue.length) {
-        if (settings.cpLoopAll) {
-          const latestList = getFilteredSentences();
-          if (latestList.length === 0) return;
-          continuousState.queue = settings.cpShuffle ? shuffleArray(latestList) : [...latestList];
-          nextIndex = 0;
-          continuousState.loopCount += 1;
-        } else {
-          showToast('마지막 문장입니다.');
-          return;
-        }
-      }
-
-      stopAllAudio(true);
-      if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech') {
-        startBackgroundAudioKeepAlive();
-      }
-      continuousState.runId += 1;
+      const newRunId = Date.now() + Math.floor(Math.random() * 1000);
+      continuousState.runId = newRunId;
       continuousState.paused = false;
       continuousState.index = nextIndex;
       continuousState.setNum = 1;
       continuousState.currentLang = 'en';
-      const resolvers = continuousState.resumeResolvers.splice(0);
+
+      const resolvers = [...continuousState.resumeResolvers];
+      continuousState.resumeResolvers = [];
       resolvers.forEach(fn => fn());
 
+      startBackgroundAudioKeepAlive();
       updateContinuousModalUI();
-      runContinuousLoop(continuousState.runId);
+      runContinuousPlayLoop(newRunId);
     }
 
-    function stopContinuousPlay(showFeedback = false) {
+    function stopContinuousPlay(showStoppedToast = true) {
+      const wasActive = continuousState.active;
       continuousState.active = false;
       continuousState.paused = false;
-      continuousState.runId += 1;
-      continuousState.loopCount = 1;
+      continuousState.runId = 0;
       continuousState.onPauseActiveSpeech = null;
       continuousState.onResumeActiveAudio = null;
-      const resolvers = continuousState.resumeResolvers.splice(0);
+
+      const resolvers = [...continuousState.resumeResolvers];
+      continuousState.resumeResolvers = [];
       resolvers.forEach(fn => fn());
 
-      stopAllAudio(true);
+      if (currentPlayAbort) {
+        currentPlayAbort.abort();
+        currentPlayAbort = null;
+      }
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+        currentAudio = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+
       stopBackgroundAudioKeepAlive(true);
-      releaseScreenWakeLock(true);
+      releaseScreenWakeLock();
+      updateMediaSessionMetadata();
+
+      playingSentenceId = null;
+      loadingSentenceId = null;
       updateContinuousModalUI();
-      if (showFeedback) {
+      renderSentences();
+
+      if (wasActive && showStoppedToast) {
         showToast('연속재생이 중단되었습니다.');
       }
     }
 
-    /**
-     * Fallback/Offline American English TTS using Web Speech API
-     */
-    function playWebSpeechTTS(sentence) {
-      if (!('speechSynthesis' in window)) {
-        showToast('이 기기에서는 음성 재생을 지원하지 않습니다.');
-        stopAllAudio();
-        return;
+    // =========================================================================
+    // 5. Persistence (LocalStorage) & Data Backup
+    // =========================================================================
+    function loadState() {
+      try {
+        const savedSentences = localStorage.getItem(STORAGE_KEYS.SENTENCES);
+        sentences = savedSentences ? JSON.parse(savedSentences) : [...DEFAULT_SENTENCES];
+        if (!Array.isArray(sentences)) sentences = [...DEFAULT_SENTENCES];
+      } catch (e) {
+        sentences = [...DEFAULT_SENTENCES];
       }
-
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(sentence.english);
-      utterance.lang = 'en-US';
-      utterance.rate = settings.speed;
-
-      const voices = window.speechSynthesis.getVoices();
-      const usVoice =
-        voices.find(v => v.lang === 'en-US' && (v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Natural'))) ||
-        voices.find(v => v.lang === 'en-US' || v.lang === 'en_US');
-      if (usVoice) {
-        utterance.voice = usVoice;
-      }
-
-      utterance.onstart = () => {
-        loadingSentenceId = null;
-        playingSentenceId = sentence.id;
-        renderSentences();
-      };
-      utterance.onend = () => {
-        playingSentenceId = null;
-        renderSentences();
-      };
-      utterance.onerror = () => {
-        playingSentenceId = null;
-        renderSentences();
-      };
-
-      playingSentenceId = sentence.id;
-      loadingSentenceId = null;
-      renderSentences();
-      window.speechSynthesis.speak(utterance);
-    }
-
-    /**
-     * Main Play button handler for a sentence card
-     */
-    async function togglePlayTTS(id) {
-      if (playingSentenceId === id || loadingSentenceId === id) {
-        stopAllAudio();
-        return;
-      }
-
-      const sentence = sentences.find(s => s.id === id);
-      if (!sentence) return;
-
-      stopAllAudio();
-
-      if (settings.ttsEngine === 'webspeech') {
-        playWebSpeechTTS(sentence);
-        return;
-      }
-
-      loadingSentenceId = id;
-      renderSentences();
 
       try {
-        const audioUrl = settings.ttsEngine === 'kokoro'
-          ? await fetchKokoroTTS(sentence.english, settings.kokoroVoice)
-          : await fetchGeminiTTS(sentence.english, settings.voice);
-        if (loadingSentenceId !== id) return;
-
-        const audio = new Audio(audioUrl);
-        audio.playbackRate = settings.speed;
-        currentAudio = audio;
-
-        audio.onended = () => {
-          playingSentenceId = null;
-          currentAudio = null;
-          renderSentences();
-        };
-        audio.onerror = () => {
-          playingSentenceId = null;
-          currentAudio = null;
-          renderSentences();
-        };
-
-        loadingSentenceId = null;
-        playingSentenceId = id;
-        renderSentences();
-        await audio.play();
-      } catch (err) {
-        if (loadingSentenceId === id) {
-          const canUseWebSpeech = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
-          if (err?.status === 429) {
-            if (canUseWebSpeech) {
-              showToast('AI 음성 한도 초과로 기기 내장 TTS로 재생합니다.');
-              playWebSpeechTTS(sentence);
-            } else {
-              showToast('AI 음성 요청 한도에 도달했습니다. 1분 후 다시 시도해주세요.');
-              stopAllAudio();
-            }
-          } else if (err?.status === 400 || err?.status === 401 || err?.status === 403) {
-            showToast('설정에서 Gemini API 키를 확인해주세요.');
-            stopAllAudio();
-          } else if (canUseWebSpeech) {
-            showToast('기기 내장 미국영어 TTS로 재생합니다.');
-            playWebSpeechTTS(sentence);
-          } else {
-            showToast('AI 음성을 불러오지 못했습니다. 네트워크나 API 키를 확인해주세요.');
-            stopAllAudio();
-          }
+        const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+        if (savedSettings) {
+          settings = { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) };
         }
+      } catch (e) {
+        settings = { ...DEFAULT_SETTINGS };
       }
     }
 
+    function saveSentences() {
+      localStorage.setItem(STORAGE_KEYS.SENTENCES, JSON.stringify(sentences));
+      updateHeaderCount();
+    }
+
+    function saveSettings() {
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+    }
+
+    function exportData() {
+      const payload = {
+        app: 'TOEIC_SPEAKING_NOTE',
+        exportedAt: new Date().toISOString(),
+        sentences,
+        settings
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `toeic_speaking_notes_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('백업 파일(JSON)이 다운로드되었습니다.');
+    }
+
+    function importData(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (Array.isArray(parsed.sentences)) {
+            sentences = parsed.sentences;
+            saveSentences();
+            if (parsed.settings) {
+              settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+              saveSettings();
+              syncSettingsUI();
+            }
+            renderSentences();
+            closeSettingsModal();
+            showToast(`${sentences.length}개의 문장을 성공적으로 불러왔습니다.`);
+          } else {
+            showToast('올바른 백업 파일 형식이 아닙니다.');
+          }
+        } catch (err) {
+          showToast('파일을 읽는 중 오류가 발생했습니다.');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
     // =========================================================================
-    // 4. Rendering UI
+    // 6. UI Rendering & Interactions
     // =========================================================================
-    function getFilteredSentences() {
-      const q = searchQuery.trim().toLowerCase();
-      return sentences.filter(item => {
-        const matchesCat = activeCategory === '전체' || item.category === activeCategory;
-        const matchesQuery = !q ||
-          item.english.toLowerCase().includes(q) ||
-          (item.korean && item.korean.toLowerCase().includes(q)) ||
-          (item.category && item.category.toLowerCase().includes(q));
-        return matchesCat && matchesQuery;
-      });
-    }
-
-    function getFontSizeClass() {
-      if (settings.fontSize === 'sm') return 'text-[15px] sm:text-base';
-      if (settings.fontSize === 'lg') return 'text-xl sm:text-[22px]';
-      return 'text-[17px] sm:text-lg';
-    }
-
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    }
-
-    /**
-     * Highlights matching search terms with red text and a soft red box (XSS-safe)
-     */
-    function highlightText(text, query) {
-      const str = String(text || '');
-      const trimmed = (query || '').trim();
-      if (!trimmed) return escapeHtml(str);
-
-      const escapedRegex = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(${escapedRegex})`, 'gi');
-      return str
-        .split(regex)
-        .map((part, idx) =>
-          idx % 2 === 1
-            ? `<mark class="bg-red-500/20 text-red-400 border border-red-500/35 rounded px-1 py-0.5 font-semibold">${escapeHtml(part)}</mark>`
-            : escapeHtml(part)
-        )
-        .join('');
+    function updateHeaderCount() {
+      document.getElementById('sentenceCountText').textContent = `총 ${sentences.length}개의 문장`;
     }
 
     function renderCategoryChips() {
-      const container = document.getElementById('categoryFilterBar');
-      container.innerHTML = CATEGORIES.map(cat => {
+      const bar = document.getElementById('categoryFilterBar');
+      bar.innerHTML = CATEGORIES.map(cat => {
         const isActive = activeCategory === cat;
         return `
           <button type="button" onclick="selectCategory('${cat}')"
-            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-colors touch-manipulation ${
+            class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors touch-manipulation ${
               isActive
                 ? 'bg-white text-black font-semibold'
-                : 'bg-zinc-950 text-zinc-400 border border-zinc-800 hover:text-zinc-200'
+                : 'bg-zinc-950 text-zinc-400 border border-zinc-800/80 hover:text-white hover:border-zinc-700'
             }">
             ${cat}
           </button>
@@ -2690,192 +2752,16 @@
       }).join('');
     }
 
-    function renderSentences() {
-      const listEl = document.getElementById('sentenceList');
-      const emptyEl = document.getElementById('emptyState');
-      const countEl = document.getElementById('sentenceCountText');
-      const filtered = getFilteredSentences();
-
-      countEl.textContent = searchQuery || activeCategory !== '전체'
-        ? `검색 결과 ${filtered.length}개 / 전체 ${sentences.length}개`
-        : `총 ${sentences.length}개의 문장`;
-
-      if (filtered.length === 0) {
-        listEl.innerHTML = '';
-        emptyEl.classList.remove('hidden');
-        emptyEl.classList.add('flex');
-        document.getElementById('emptyStateTitle').textContent =
-          searchQuery ? '검색 결과가 없습니다' : '저장된 만능문장이 없습니다';
-        document.getElementById('emptyStateDesc').textContent =
-          searchQuery ? '다른 검색어로 다시 찾아보세요.' : '우측 하단의 + 버튼을 눌러 문장을 추가해보세요.';
-        return;
-      }
-
-      emptyEl.classList.add('hidden');
-      emptyEl.classList.remove('flex');
-
-      const fontClass = getFontSizeClass();
-
-      listEl.innerHTML = filtered.map((item) => {
-        const realIndex = sentences.findIndex(s => s.id === item.id);
-        const isPlaying = playingSentenceId === item.id;
-        const isLoading = loadingSentenceId === item.id;
-        const isFirst = realIndex === 0;
-        const isLast = realIndex === sentences.length - 1;
-        const displayKorean = isValidKoreanTranslation(item.korean) ? item.korean : '번역 없음';
-        const enCacheKey = `en_${settings.voice}_${item.english}`;
-        const kokoroCacheKey = `kokoro_en_${settings.kokoroVoice || 'af_heart'}_${item.english}`;
-        const isAiCached = settings.ttsEngine === 'gemini' && (cachedAudioKeys.has(enCacheKey) || ttsAudioCache.has(enCacheKey));
-        const isKokoroCached = settings.ttsEngine === 'kokoro' && (cachedAudioKeys.has(kokoroCacheKey) || ttsAudioCache.has(kokoroCacheKey));
-
-        let playIconHtml = '';
-        if (isLoading) {
-          playIconHtml = `
-            <svg class="animate-spin w-4 h-4 text-blue-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-            </svg>
-          `;
-        } else if (isPlaying) {
-          playIconHtml = `
-            <div class="flex items-end justify-center gap-[2.5px] h-4 w-4">
-              <span class="w-[3px] h-full bg-white rounded-full eq-bar-1"></span>
-              <span class="w-[3px] h-full bg-white rounded-full eq-bar-2"></span>
-              <span class="w-[3px] h-full bg-white rounded-full eq-bar-3"></span>
-            </div>
-          `;
-        } else {
-          playIconHtml = `
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 translate-x-[1px]" viewBox="0 0 24 24" fill="currentColor">
-              <polygon points="6 4 20 12 6 20 6 4"/>
-            </svg>
-          `;
-        }
-
-        return `
-          <article
-            class="sentence-card group bg-card border ${isPlaying ? 'border-blue-500/60 bg-zinc-900/60' : 'border-zinc-800/80'} rounded-2xl p-4 sm:p-5 transition-all"
-            ${isReorderMode ? `draggable="true" ondragstart="handleDragStart(event, ${realIndex})" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, ${realIndex})" ondragend="handleDragEnd(event)"` : ''}
-          >
-            <div class="flex items-start gap-3.5">
-              <!-- Reorder Controls (Shown only in Reorder Mode) -->
-              ${isReorderMode ? `
-                <div class="flex flex-col items-center gap-1 pt-0.5 shrink-0">
-                  <button type="button" onclick="moveSentence(${realIndex}, -1)" ${isFirst ? 'disabled' : ''}
-                    class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white disabled:opacity-25 touch-manipulation"
-                    aria-label="위로 이동">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="m18 15-6-6-6 6"/>
-                    </svg>
-                  </button>
-                  <button type="button" onclick="moveSentence(${realIndex}, 1)" ${isLast ? 'disabled' : ''}
-                    class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white disabled:opacity-25 touch-manipulation"
-                    aria-label="아래로 이동">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="m6 9 6 6 6-6"/>
-                    </svg>
-                  </button>
-                </div>
-              ` : ''}
-
-              <!-- Sentence Text Area (High Readability: Crisp White English + Smaller Gray Korean) -->
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                  <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide bg-zinc-900 text-zinc-400 border border-zinc-800">
-                      ${escapeHtml(item.category || '만능표현')}
-                    </span>
-                    ${isAiCached ? `
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" title="AI 원어민 음성이 기기에 저장되어 오프라인에서도 즉시 재생됩니다">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                          <polyline points="20 6 9 17 4 12"/>
-                        </svg>
-                        <span>AI 저장됨</span>
-                      </span>
-                    ` : ''}
-                    ${isKokoroCached ? `
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-yellow-500/20 text-yellow-300 border border-yellow-500/40" title="Kokoro AI 음성이 다운로드되어 오프라인에서도 즉시 재생됩니다">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                          <polyline points="20 6 9 17 4 12"/>
-                        </svg>
-                        <span>Kokoro 다운로드됨</span>
-                      </span>
-                    ` : ''}
-                  </div>
-
-                  <!-- Subtle Edit / Delete Actions -->
-                  ${!isReorderMode ? `
-                    <div class="flex items-center gap-1 shrink-0">
-                      <button type="button" onclick="openGrammarCheckForCard('${item.id}')"
-                        class="p-1.5 rounded-lg text-zinc-500 hover:text-emerald-400 hover:bg-zinc-900 transition-colors touch-manipulation"
-                        aria-label="AI 문법검사" title="AI 문법검사">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-                        </svg>
-                      </button>
-                      <button type="button" onclick="openSentenceModal('${item.id}')"
-                        class="p-1.5 rounded-lg text-zinc-600 hover:text-zinc-200 hover:bg-zinc-900 transition-colors touch-manipulation"
-                        aria-label="수정" title="수정">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
-                        </svg>
-                      </button>
-                      <button type="button" onclick="openDeleteModal('${item.id}')"
-                        class="p-1.5 rounded-lg text-zinc-600 hover:text-red-400 hover:bg-zinc-900 transition-colors touch-manipulation"
-                        aria-label="삭제" title="삭제">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c0 0 2 1 2 2v2"/>
-                        </svg>
-                      </button>
-                    </div>
-                  ` : `
-                    <span class="text-[11px] text-zinc-500 cursor-grab active:cursor-grabbing flex items-center gap-1 shrink-0">
-                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/>
-                        <circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>
-                      </svg>
-                    </span>
-                  `}
-                </div>
-
-                <!-- English Sentence: Pure White, High Contrast, Bold -->
-                <p class="text-white ${fontClass} font-bold leading-relaxed break-words tracking-[-0.01em]">
-                  ${highlightText(item.english, searchQuery)}
-                </p>
-
-                <!-- Korean Translation: Smaller, Muted Gray -->
-                <p class="text-zinc-400 text-[13px] leading-normal mt-2 break-keep">
-                  ${highlightText(displayKorean, searchQuery)}
-                </p>
-              </div>
-
-              <!-- TTS Play Button (Right side of sentence, 44x44 touch target) -->
-              ${!isReorderMode ? `
-                <div class="shrink-0 pt-5">
-                  <button type="button" onclick="togglePlayTTS('${item.id}')"
-                    class="w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90 touch-manipulation ${
-                      isPlaying
-                        ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
-                        : 'bg-zinc-900 text-zinc-200 border border-zinc-800 hover:bg-zinc-800 hover:text-white'
-                    }"
-                    aria-label="미국 원어민 발음 듣기" title="미국 원어민 발음 듣기">
-                    ${playIconHtml}
-                  </button>
-                </div>
-              ` : ''}
-            </div>
-          </article>
-        `;
-      }).join('');
+    function selectCategory(cat) {
+      activeCategory = cat;
+      renderCategoryChips();
+      renderSentences();
     }
 
-    // =========================================================================
-    // 5. Search, Filter & Reordering Logic
-    // =========================================================================
-    function handleSearch(val) {
-      searchQuery = val;
+    function handleSearch(value) {
+      searchQuery = value.trim().toLowerCase();
       const clearBtn = document.getElementById('clearSearchBtn');
-      if (val.trim().length > 0) {
+      if (searchQuery.length > 0) {
         clearBtn.classList.remove('hidden');
         clearBtn.classList.add('flex');
       } else {
@@ -2892,34 +2778,188 @@
       input.focus();
     }
 
-    function selectCategory(cat) {
-      activeCategory = cat;
-      renderCategoryChips();
-      renderSentences();
+    function getFontSizeClass() {
+      if (settings.fontSize === 'sm') return 'text-[17px] leading-snug';
+      if (settings.fontSize === 'lg') return 'text-[22px] leading-snug';
+      return 'text-[19px] sm:text-[20px] leading-snug';
     }
 
-    function toggleReorderMode() {
-      if (!isReorderMode && (searchQuery.trim() !== '' || activeCategory !== '전체')) {
-        searchQuery = '';
-        document.getElementById('searchInput').value = '';
-        document.getElementById('clearSearchBtn').classList.add('hidden');
-        activeCategory = '전체';
-        renderCategoryChips();
-        showToast('전체 목록에서 순서를 변경합니다.');
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderSentences() {
+      const listEl = document.getElementById('sentenceList');
+      const emptyEl = document.getElementById('emptyState');
+
+      const filtered = getFilteredSentences();
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        emptyEl.classList.add('flex');
+        if (searchQuery || activeCategory !== '전체') {
+          document.getElementById('emptyStateTitle').textContent = '검색 결과가 없습니다';
+          document.getElementById('emptyStateDesc').textContent = '다른 검색어나 카테고리를 선택해보세요.';
+        } else {
+          document.getElementById('emptyStateTitle').textContent = '저장된 만능문장이 없습니다';
+          document.getElementById('emptyStateDesc').textContent = '우측 하단의 + 버튼을 눌러 문장을 추가해보세요.';
+        }
+        return;
       }
 
+      emptyEl.classList.add('hidden');
+      emptyEl.classList.remove('flex');
+
+      const engFontClass = getFontSizeClass();
+
+      listEl.innerHTML = filtered.map((item) => {
+        const isPlaying = playingSentenceId === item.id;
+        const isLoading = loadingSentenceId === item.id;
+        const isCached = isSentenceAudioCached(item.english);
+        const globalIndex = sentences.findIndex(s => s.id === item.id);
+
+        let cacheStatusBadge = '';
+        if (isCached && settings.ttsEngine === 'kokoro') {
+          cacheStatusBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/30" title="Kokoro AI 음성이 기기에 저장되어 있습니다">✓ Kokoro 다운로드됨</span>`;
+        } else if (isCached && settings.ttsEngine === 'gemini') {
+          cacheStatusBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/25" title="AI 원어민 음성이 기기에 저장되어 있습니다">✓ AI 저장됨</span>`;
+        }
+
+        let playButtonInner = '';
+        if (isLoading) {
+          playButtonInner = `
+            <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>`;
+        } else if (isPlaying) {
+          playButtonInner = `
+            <div class="flex items-end justify-center gap-0.5 h-3.5 w-4">
+              <span class="w-1 h-full bg-black rounded-full eq-bar-1"></span>
+              <span class="w-1 h-full bg-black rounded-full eq-bar-2"></span>
+              <span class="w-1 h-full bg-black rounded-full eq-bar-3"></span>
+            </div>`;
+        } else {
+          playButtonInner = `
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 translate-x-0.5" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>`;
+        }
+
+        return `
+          <article
+            data-id="${item.id}"
+            draggable="${isReorderMode}"
+            ondragstart="handleDragStart(event, '${item.id}')"
+            ondragover="handleDragOver(event)"
+            ondragleave="handleDragLeave(event)"
+            ondrop="handleDrop(event, '${item.id}')"
+            class="group relative bg-card hover:bg-cardHover border ${isPlaying ? 'border-blue-500/60 bg-zinc-900/90' : 'border-zinc-800/80'} rounded-2xl p-4 sm:p-5 transition-all">
+
+            <!-- Top Meta Row: Category Tag + Cache Badge & Edit/Delete/Reorder Actions -->
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-zinc-900 text-zinc-300 border border-zinc-800">
+                  ${escapeHtml(item.category)}
+                </span>
+                ${cacheStatusBadge}
+              </div>
+
+              ${isReorderMode ? `
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="moveSentence(${globalIndex}, -1)" ${globalIndex === 0 ? 'disabled' : ''}
+                    class="p-1.5 rounded-lg bg-zinc-900 text-zinc-300 hover:text-white disabled:opacity-30 touch-manipulation"
+                    aria-label="위로 이동">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+                  </button>
+                  <button type="button" onclick="moveSentence(${globalIndex}, 1)" ${globalIndex === sentences.length - 1 ? 'disabled' : ''}
+                    class="p-1.5 rounded-lg bg-zinc-900 text-zinc-300 hover:text-white disabled:opacity-30 touch-manipulation"
+                    aria-label="아래로 이동">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                </div>
+              ` : `
+                <div class="flex items-center gap-1 opacity-80 sm:opacity-60 group-hover:opacity-100 transition-opacity">
+                  <button type="button" onclick="openGrammarCheckForSentence('${item.id}')"
+                    class="p-1.5 rounded-lg text-zinc-400 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors touch-manipulation"
+                    aria-label="AI 문법검사" title="AI 문법검사">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+                    </svg>
+                  </button>
+                  <button type="button" onclick="openSentenceModal('${item.id}')"
+                    class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors touch-manipulation"
+                    aria-label="수정" title="수정">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                    </svg>
+                  </button>
+                  <button type="button" onclick="openDeleteModal('${item.id}')"
+                    class="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors touch-manipulation"
+                    aria-label="삭제" title="삭제">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                    </svg>
+                  </button>
+                </div>
+              `}
+            </div>
+
+            <!-- Main Content: English Primary + Korean Secondary + Play Button -->
+            <div class="flex items-start justify-between gap-3.5">
+              <div class="flex-1 min-w-0">
+                <p class="text-white font-bold tracking-[-0.01em] ${engFontClass} break-words">
+                  ${escapeHtml(item.english)}
+                </p>
+                <p class="text-zinc-400 text-[13px] sm:text-[14px] leading-normal mt-2 font-normal break-keep">
+                  ${escapeHtml(item.korean)}
+                </p>
+              </div>
+
+              <!-- Native Audio Play Button -->
+              <button type="button" onclick="playSingleSentence('${item.id}')"
+                class="shrink-0 w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90 touch-manipulation ${
+                  isPlaying
+                    ? 'bg-white text-black shadow-md shadow-white/20'
+                    : 'bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800 hover:text-white'
+                }"
+                aria-label="원어민 발음 듣기" title="원어민 발음 듣기">
+                ${playButtonInner}
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 7. Reorder Mode (Button Move + Touch/Mouse Drag & Drop)
+    // =========================================================================
+    let draggedSentenceId = null;
+
+    function toggleReorderMode() {
       isReorderMode = !isReorderMode;
       const btn = document.getElementById('reorderToggleBtn');
       const label = document.getElementById('reorderBtnLabel');
       const banner = document.getElementById('reorderBanner');
 
       if (isReorderMode) {
-        stopAllAudio();
-        btn.className = 'px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border border-blue-500 bg-blue-600 text-white transition-colors flex items-center gap-1 sm:gap-1.5 touch-manipulation whitespace-nowrap';
-        label.textContent = '완료';
+        if (activeCategory !== '전체' || searchQuery !== '') {
+          activeCategory = '전체';
+          clearSearch();
+          renderCategoryChips();
+        }
+        btn.classList.add('border-blue-500', 'text-blue-400', 'bg-blue-950/30');
+        label.textContent = '순서완료';
         banner.classList.remove('hidden');
       } else {
-        btn.className = 'px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border border-zinc-800 bg-zinc-950 text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors flex items-center gap-1 sm:gap-1.5 touch-manipulation whitespace-nowrap';
+        btn.classList.remove('border-blue-500', 'text-blue-400', 'bg-blue-950/30');
         label.textContent = '순서편집';
         banner.classList.add('hidden');
       }
@@ -2936,8 +2976,8 @@
       renderSentences();
     }
 
-    function handleDragStart(e, index) {
-      draggedIndex = index;
+    function handleDragStart(e, id) {
+      draggedSentenceId = id;
       e.currentTarget.classList.add('dragging');
       e.dataTransfer.effectAllowed = 'move';
     }
@@ -2952,26 +2992,24 @@
       e.currentTarget.classList.remove('drag-over');
     }
 
-    function handleDrop(e, dropIndex) {
+    function handleDrop(e, targetId) {
       e.preventDefault();
       e.currentTarget.classList.remove('drag-over');
-      if (draggedIndex === null || draggedIndex === dropIndex) return;
+      if (!draggedSentenceId || draggedSentenceId === targetId) return;
 
-      const [movedItem] = sentences.splice(draggedIndex, 1);
-      sentences.splice(dropIndex, 0, movedItem);
-      draggedIndex = null;
+      const fromIdx = sentences.findIndex(s => s.id === draggedSentenceId);
+      const toIdx = sentences.findIndex(s => s.id === targetId);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      const [movedItem] = sentences.splice(fromIdx, 1);
+      sentences.splice(toIdx, 0, movedItem);
+      draggedSentenceId = null;
       saveSentences();
       renderSentences();
     }
 
-    function handleDragEnd(e) {
-      e.currentTarget.classList.remove('dragging');
-      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
-      draggedIndex = null;
-    }
-
     // =========================================================================
-    // 6. Add / Edit / Delete Modals & Auto-Translation
+    // 8. Add / Edit / Delete Sentence Modals & Auto-Translation
     // =========================================================================
     function renderModalCategoryChips() {
       const container = document.getElementById('modalCategoryChips');
@@ -2979,10 +3017,10 @@
         const isSelected = selectedModalCategory === cat;
         return `
           <button type="button" onclick="selectModalCategory('${cat}')"
-            class="px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+            class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               isSelected
                 ? 'bg-white text-black font-semibold'
-                : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-white'
+                : 'bg-black text-zinc-400 border border-zinc-800 hover:text-white'
             }">
             ${cat}
           </button>
@@ -2995,64 +3033,66 @@
       renderModalCategoryChips();
     }
 
-    function clearKoreanInput() {
-      const korInput = document.getElementById('koreanInput');
-      if (!korInput) return;
-      korInput.value = '';
-      korInput.focus();
-    }
-
     function openSentenceModal(editId = null) {
       const modal = document.getElementById('sentenceModal');
       const title = document.getElementById('modalTitle');
       const idInput = document.getElementById('editSentenceId');
       const engInput = document.getElementById('englishInput');
-      const korInput = document.getElementById('koreanInput');
+      const koInput = document.getElementById('koreanInput');
 
       if (editId) {
-        const item = sentences.find(s => s.id === editId);
-        if (!item) return;
+        const existing = sentences.find(s => s.id === editId);
+        if (!existing) return;
         title.textContent = '만능문장 수정';
-        idInput.value = item.id;
-        engInput.value = item.english;
-        korInput.value = isValidKoreanTranslation(item.korean) ? item.korean : '';
-        selectedModalCategory = item.category || '만능표현';
+        idInput.value = existing.id;
+        engInput.value = existing.english;
+        koInput.value = existing.korean;
+        selectedModalCategory = existing.category || '만능표현';
       } else {
         title.textContent = '만능문장 추가';
         idInput.value = '';
         engInput.value = '';
-        korInput.value = '';
+        koInput.value = '';
         selectedModalCategory = activeCategory !== '전체' ? activeCategory : '만능표현';
       }
 
       renderModalCategoryChips();
       modal.classList.remove('hidden');
-      setTimeout(() => engInput.focus(), 50);
+      setTimeout(() => engInput.focus(), 80);
     }
 
     function closeSentenceModal() {
       document.getElementById('sentenceModal').classList.add('hidden');
     }
 
+    function clearKoreanInput() {
+      const koInput = document.getElementById('koreanInput');
+      koInput.value = '';
+      koInput.focus();
+    }
+
     async function handleManualAutoTranslate() {
-      const engText = document.getElementById('englishInput').value.trim();
-      if (!engText) {
-        showToast('먼저 영어 문장을 입력해주세요.');
+      const engInput = document.getElementById('englishInput');
+      const koInput = document.getElementById('koreanInput');
+      const btn = document.getElementById('previewTranslateBtn');
+      const english = engInput.value.trim();
+
+      if (!english) {
+        showToast('영어 문장을 먼저 입력해주세요.');
+        engInput.focus();
         return;
       }
 
-      const btn = document.getElementById('previewTranslateBtn');
-      const korInput = document.getElementById('koreanInput');
-      const originalHtml = btn.innerHTML;
       btn.disabled = true;
-      btn.innerHTML = '<span>번역 중...</span>';
+      const originalHtml = btn.innerHTML;
+      btn.textContent = '번역 중...';
 
       try {
-        const translated = await translateEnglishToKorean(engText);
-        korInput.value = translated;
-        showToast('자동 번역이 완료되었습니다.');
+        const translated = await translateEnglishToKorean(english);
+        koInput.value = translated;
+        showToast('한글 자동번역이 완료되었습니다.');
       } catch (err) {
-        showToast('번역에 실패했습니다. 직접 입력하거나 다시 시도해주세요.');
+        showToast('번역 중 오류가 발생했습니다. 네트워크나 API 키를 확인해주세요.');
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
@@ -3061,64 +3101,60 @@
 
     async function handleSaveSentence(event) {
       event.preventDefault();
-      const editId = document.getElementById('editSentenceId').value;
+      const id = document.getElementById('editSentenceId').value;
       const english = document.getElementById('englishInput').value.trim();
       let korean = document.getElementById('koreanInput').value.trim();
 
-      if (!english) {
-        showToast('영어 문장을 입력해주세요.');
-        return;
-      }
-
-      if (!isValidKoreanTranslation(korean)) {
-        korean = '';
-      }
+      if (!english) return;
 
       const saveBtn = document.getElementById('saveSentenceBtn');
       const saveBtnText = document.getElementById('saveBtnText');
-      const saveBtnSpinner = document.getElementById('saveBtnSpinner');
+      const spinner = document.getElementById('saveBtnSpinner');
 
-      const existingItem = editId ? sentences.find(s => s.id === editId) : null;
-      const needsAutoTranslate = !korean || (existingItem && existingItem.english !== english && korean === existingItem.korean);
+      saveBtn.disabled = true;
+      spinner.classList.remove('hidden');
 
-      if (needsAutoTranslate) {
-        saveBtn.disabled = true;
-        saveBtnText.textContent = 'AI 번역 중...';
-        saveBtnSpinner.classList.remove('hidden');
-
-        try {
-          korean = await translateEnglishToKorean(english);
-        } catch (err) {
-          if (!isValidKoreanTranslation(korean)) {
-            korean = '';
+      try {
+        if (!korean) {
+          saveBtnText.textContent = '자동 번역 및 저장 중...';
+          try {
+            korean = await translateEnglishToKorean(english);
+          } catch (err) {
+            korean = '(번역 없음)';
+            showToast('자동번역에 실패하여 영어 문장만 저장했습니다.');
           }
-          showToast('자동 번역에 실패해 번역란을 비워두었습니다.');
-        } finally {
-          saveBtn.disabled = false;
-          saveBtnText.textContent = '저장하기';
-          saveBtnSpinner.classList.add('hidden');
         }
-      }
 
-      if (editId && existingItem) {
-        existingItem.english = english;
-        existingItem.korean = korean;
-        existingItem.category = selectedModalCategory;
-        showToast('문장이 수정되었습니다.');
-      } else {
-        const newSentence = {
-          id: 'sent-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-          english,
-          korean,
-          category: selectedModalCategory
-        };
-        sentences.unshift(newSentence);
-        showToast('새 만능문장이 저장되었습니다.');
-      }
+        if (id) {
+          const idx = sentences.findIndex(s => s.id === id);
+          if (idx !== -1) {
+            sentences[idx] = {
+              ...sentences[idx],
+              english,
+              korean,
+              category: selectedModalCategory
+            };
+          }
+          showToast('문장이 수정되었습니다.');
+        } else {
+          const newSentence = {
+            id: 'ts-' + Date.now(),
+            english,
+            korean,
+            category: selectedModalCategory
+          };
+          sentences.unshift(newSentence);
+          showToast('새 만능문장이 추가되었습니다.');
+        }
 
-      saveSentences();
-      renderSentences();
-      closeSentenceModal();
+        saveSentences();
+        renderSentences();
+        closeSentenceModal();
+      } finally {
+        saveBtn.disabled = false;
+        saveBtnText.textContent = '저장하기';
+        spinner.classList.add('hidden');
+      }
     }
 
     function openDeleteModal(id) {
@@ -3133,8 +3169,8 @@
 
     function confirmDeleteSentence() {
       if (!pendingDeleteId) return;
-      if (playingSentenceId === pendingDeleteId || loadingSentenceId === pendingDeleteId) {
-        stopAllAudio();
+      if (playingSentenceId === pendingDeleteId) {
+        stopCurrentAudio(false);
       }
       sentences = sentences.filter(s => s.id !== pendingDeleteId);
       saveSentences();
@@ -3144,128 +3180,11 @@
     }
 
     // =========================================================================
-    // 6.5. AI Grammar Check Modal Handlers
-    // =========================================================================
-    async function runGrammarCheckUI(englishText, targetMeta) {
-      const modal = document.getElementById('grammarModal');
-      const loadingEl = document.getElementById('grammarLoading');
-      const contentEl = document.getElementById('grammarResultContent');
-
-      grammarTarget = null;
-      loadingEl.classList.remove('hidden');
-      contentEl.classList.add('hidden');
-      modal.classList.remove('hidden');
-
-      try {
-        const result = await checkGrammarWithAI(englishText);
-        const statusBadge = document.getElementById('grammarStatusBadge');
-        const originalEl = document.getElementById('grammarOriginalText');
-        const correctedEl = document.getElementById('grammarCorrectedText');
-        const feedbackEl = document.getElementById('grammarFeedbackText');
-        const changesList = document.getElementById('grammarChangesList');
-        const applyBtn = document.getElementById('applyGrammarBtn');
-
-        if (result.hasError) {
-          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
-          statusBadge.textContent = '교정 추천 사항이 있습니다';
-        } else {
-          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-          statusBadge.textContent = '문법적으로 자연스러운 문장입니다';
-        }
-
-        originalEl.textContent = englishText;
-        correctedEl.textContent = result.correctedSentence || englishText;
-        feedbackEl.textContent = result.feedback || '특이사항이 없습니다.';
-
-        if (Array.isArray(result.changes) && result.changes.length > 0) {
-          changesList.innerHTML = result.changes
-            .map(c => `<li>${escapeHtml(c)}</li>`)
-            .join('');
-          changesList.classList.remove('hidden');
-        } else {
-          changesList.innerHTML = '';
-          changesList.classList.add('hidden');
-        }
-
-        const isIdentical = (result.correctedSentence || '').trim() === englishText.trim();
-        applyBtn.classList.toggle('hidden', isIdentical);
-
-        grammarTarget = {
-          ...targetMeta,
-          correctedSentence: (result.correctedSentence || englishText).trim()
-        };
-
-        loadingEl.classList.add('hidden');
-        contentEl.classList.remove('hidden');
-      } catch (err) {
-        closeGrammarModal();
-        showToast('AI 문법 검사 중 오류가 발생했습니다. 다시 시도해주세요.');
-      }
-    }
-
-    function openGrammarCheckForCard(id) {
-      const item = sentences.find(s => s.id === id);
-      if (!item) return;
-      runGrammarCheckUI(item.english, { mode: 'card', sentenceId: id });
-    }
-
-    function openGrammarCheckFromModal() {
-      const engText = document.getElementById('englishInput').value.trim();
-      if (!engText) {
-        showToast('먼저 검사할 영어 문장을 입력해주세요.');
-        return;
-      }
-      runGrammarCheckUI(engText, { mode: 'modal' });
-    }
-
-    function closeGrammarModal() {
-      document.getElementById('grammarModal').classList.add('hidden');
-      grammarTarget = null;
-    }
-
-    async function applyGrammarCorrection() {
-      if (!grammarTarget || !grammarTarget.correctedSentence) return;
-
-      if (grammarTarget.mode === 'modal') {
-        document.getElementById('englishInput').value = grammarTarget.correctedSentence;
-        closeGrammarModal();
-        showToast('교정 문장이 입력란에 적용되었습니다.');
-        return;
-      }
-
-      if (grammarTarget.mode === 'card' && grammarTarget.sentenceId) {
-        const item = sentences.find(s => s.id === grammarTarget.sentenceId);
-        if (!item) {
-          closeGrammarModal();
-          return;
-        }
-        const applyBtn = document.getElementById('applyGrammarBtn');
-        applyBtn.disabled = true;
-        applyBtn.textContent = '적용 및 번역 업데이트 중...';
-
-        item.english = grammarTarget.correctedSentence;
-        try {
-          item.korean = await translateEnglishToKorean(item.english);
-        } catch (e) {
-          // Keep previous translation if re-translation fails
-        }
-
-        applyBtn.disabled = false;
-        applyBtn.textContent = '교정 문장으로 적용하기';
-        saveSentences();
-        renderSentences();
-        closeGrammarModal();
-        showToast('교정 문장과 번역이 적용되었습니다.');
-      }
-    }
-
-    // =========================================================================
-    // 7. Settings & JSON Backup/Restore (APK Friendly)
+    // 9. Settings Modal & Toast Helper
     // =========================================================================
     function openSettingsModal() {
       syncSettingsUI();
       document.getElementById('settingsModal').classList.remove('hidden');
-      checkKokoroCacheStatus().then(() => syncSettingsUI());
     }
 
     function closeSettingsModal() {
@@ -3274,72 +3193,29 @@
 
     function updateSetting(key, value) {
       settings[key] = value;
-      saveSettings();
-      syncSettingsUI();
-      if (key === 'fontSize' || key === 'ttsEngine' || key === 'voice' || key === 'kokoroVoice') {
+
+      if (key === 'ttsEngine') {
+        if (value === 'kokoro') {
+          settings.cpReadKorean = false;
+        }
+        if (continuousState.active && !continuousState.paused) {
+          if (settings.backgroundPlay && value !== 'webspeech') {
+            startBackgroundAudioKeepAlive();
+          } else {
+            stopBackgroundAudioKeepAlive(false);
+          }
+        }
+        updateContinuousBackgroundBadge();
+        updateContinuousModalUI();
+        renderSentences();
+      } else if (key === 'voice' || key === 'kokoroVoice') {
         renderSentences();
       }
-      if (key === 'ttsEngine' || key === 'voice' || key === 'kokoroVoice') {
-        stopAllAudio();
-      }
-      if (continuousState.active) {
-        updateContinuousModalUI();
-      }
-    }
 
-    function toggleBackgroundPlaySetting(enabled) {
-      settings.backgroundPlay = Boolean(enabled);
       saveSettings();
       syncSettingsUI();
-      if (continuousState.active) {
-        if (settings.backgroundPlay && !continuousState.paused && settings.ttsEngine !== 'webspeech') {
-          startBackgroundAudioKeepAlive();
-        } else {
-          stopBackgroundAudioKeepAlive(true);
-        }
-        updateContinuousModalUI();
-      }
-    }
-
-    function openBackgroundPlaySettings() {
-      openSettingsModal();
-      setTimeout(() => {
-        const section = document.getElementById('backgroundPlaySettingsSection');
-        if (section) {
-          section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          section.classList.add('ring-2', 'ring-sky-500/50', 'bg-sky-950/20', 'p-2.5');
-          setTimeout(() => {
-            section.classList.remove('ring-2', 'ring-sky-500/50', 'bg-sky-950/20', 'p-2.5');
-          }, 1600);
-        }
-      }, 80);
-    }
-
-    function setWakeLockMode(mode) {
-      if (mode === 'off') {
-        settings.wakeLockMinutes = 0;
-      } else if (mode === 'infinite') {
-        settings.wakeLockMinutes = 390;
-      } else {
-        const cur = Number(settings.wakeLockMinutes ?? 0);
-        settings.wakeLockMinutes = (cur >= 30 && cur <= 360) ? cur : 60;
-      }
-      saveSettings();
-      syncSettingsUI();
-      updateContinuousWakeLockBadge();
-      if (continuousState.active && !continuousState.paused) {
-        acquireScreenWakeLock(true);
-      }
-    }
-
-    function handleWakeLockSliderInput(rawVal) {
-      const val = Math.max(0, Math.min(390, parseInt(rawVal, 10) || 0));
-      settings.wakeLockMinutes = val;
-      saveSettings();
-      syncSettingsUI();
-      updateContinuousWakeLockBadge();
-      if (continuousState.active && !continuousState.paused) {
-        acquireScreenWakeLock(true);
+      if (key === 'fontSize') {
+        renderSentences();
       }
     }
 
@@ -3350,43 +3226,29 @@
       const aiVoiceSection = document.getElementById('aiVoiceSection');
       const kokoroVoiceSection = document.getElementById('kokoroVoiceSection');
 
-      const activeEngineClass = 'p-3 rounded-xl border border-blue-500 bg-blue-950/40 text-left transition-colors';
-      const activeKokoroClass = 'p-3 rounded-xl border border-yellow-500/70 bg-yellow-950/25 text-left transition-colors';
-      const inactiveEngineClass = 'p-3 rounded-xl border border-zinc-800 bg-black text-left transition-colors';
+      const activeEngineCls = 'p-3 rounded-xl border border-blue-500 bg-blue-950/25 text-left transition-colors';
+      const activeKokoroCls = 'p-3 rounded-xl border border-yellow-500/80 bg-yellow-950/20 text-left transition-colors';
+      const inactiveEngineCls = 'p-3 rounded-xl border border-zinc-800 bg-black text-left transition-colors hover:border-zinc-700';
 
-      if (geminiBtn) geminiBtn.className = settings.ttsEngine === 'gemini' ? activeEngineClass : inactiveEngineClass;
-      if (kokoroBtn) kokoroBtn.className = settings.ttsEngine === 'kokoro' ? activeKokoroClass : inactiveEngineClass;
-      if (webBtn) webBtn.className = settings.ttsEngine === 'webspeech' ? activeEngineClass : inactiveEngineClass;
-
-      if (aiVoiceSection) aiVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'gemini');
-      if (kokoroVoiceSection) kokoroVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'kokoro');
-
-      const isKokoroReady = Boolean(kokoroTtsInstance || settings.kokoroDownloaded);
-      const kokoroCardPill = document.getElementById('engineKokoroDownloadedPill');
-      const kokoroStatusBadge = document.getElementById('kokoroModelStatusBadge');
-      const kokoroProgressWrapper = document.getElementById('kokoroProgressWrapper');
-      const kokoroProgressPercent = document.getElementById('kokoroProgressPercent');
-      const kokoroProgressBar = document.getElementById('kokoroProgressBar');
-      const preloadKokoroBtn = document.getElementById('preloadKokoroBtn');
-
-      if (kokoroCardPill) {
-        if (kokoroIsDownloading) {
-          kokoroCardPill.textContent = `다운로드 중 ${kokoroDownloadProgress}%`;
-          kokoroCardPill.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 shrink-0';
-        } else if (isKokoroReady) {
-          kokoroCardPill.textContent = '✓ 다운로드됨';
-          kokoroCardPill.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 shrink-0';
-        } else {
-          kokoroCardPill.textContent = '미다운로드';
-          kokoroCardPill.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 shrink-0';
-        }
+      if (geminiBtn && kokoroBtn && webBtn) {
+        geminiBtn.className = settings.ttsEngine === 'gemini' ? activeEngineCls : inactiveEngineCls;
+        kokoroBtn.className = settings.ttsEngine === 'kokoro' ? activeKokoroCls : inactiveEngineCls;
+        webBtn.className = settings.ttsEngine === 'webspeech' ? activeEngineCls : inactiveEngineCls;
       }
 
+      if (aiVoiceSection) {
+        aiVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'gemini');
+      }
+      if (kokoroVoiceSection) {
+        kokoroVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'kokoro');
+      }
+
+      const isKokoroReady = Boolean(kokoroTtsInstance || settings.kokoroDownloaded);
+      const kokoroStatusBadge = document.getElementById('kokoroModelStatusBadge');
+      const preloadKokoroBtn = document.getElementById('preloadKokoroBtn');
+
       if (kokoroStatusBadge) {
-        if (kokoroIsDownloading) {
-          kokoroStatusBadge.textContent = `다운로드 중 ${kokoroDownloadProgress}%`;
-          kokoroStatusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 border border-yellow-500/40';
-        } else if (isKokoroReady) {
+        if (isKokoroReady) {
           kokoroStatusBadge.textContent = '✓ Kokoro 다운로드됨';
           kokoroStatusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 border border-yellow-500/40';
         } else {
@@ -3395,140 +3257,123 @@
         }
       }
 
-      if (kokoroProgressWrapper && kokoroProgressPercent && kokoroProgressBar) {
-        kokoroProgressWrapper.classList.toggle('hidden', !kokoroIsDownloading);
-        kokoroProgressPercent.textContent = `${kokoroDownloadProgress}%`;
-        kokoroProgressBar.style.width = `${kokoroDownloadProgress}%`;
-      }
-
       if (preloadKokoroBtn) {
-        if (kokoroIsDownloading) {
-          preloadKokoroBtn.disabled = true;
-          preloadKokoroBtn.textContent = `모델 다운로드 중... (${kokoroDownloadProgress}%)`;
-        } else if (isKokoroReady) {
-          preloadKokoroBtn.disabled = false;
-          preloadKokoroBtn.textContent = '✓ Kokoro 모델 다운로드 완료 (클릭 시 메모리에 미리 로드)';
+        if (isKokoroReady) {
+          preloadKokoroBtn.textContent = kokoroTtsInstance
+            ? '✓ Kokoro AI 메모리 로드 완료'
+            : '✓ Kokoro 모델 다운로드 완료 (클릭 시 메모리에 미리 로드)';
         } else {
-          preloadKokoroBtn.disabled = false;
           preloadKokoroBtn.textContent = 'Kokoro 모델 미리 다운로드 (최초 1회)';
         }
       }
 
-      document.getElementById('voiceSelect').value = settings.voice;
-      const kokoroVoiceSelect = document.getElementById('kokoroVoiceSelect');
-      if (kokoroVoiceSelect) {
-        kokoroVoiceSelect.value = settings.kokoroVoice || 'af_heart';
-      }
+      const voiceSelect = document.getElementById('voiceSelect');
+      if (voiceSelect) voiceSelect.value = settings.voice || 'Zephyr';
 
-      const bgPlayOn = Boolean(settings.backgroundPlay);
-      const bgPlayBadge = document.getElementById('bgPlayStatusBadge');
+      const kokoroVoiceSelect = document.getElementById('kokoroVoiceSelect');
+      if (kokoroVoiceSelect) kokoroVoiceSelect.value = settings.kokoroVoice || 'af_heart';
+
+      // Background playback UI sync
       const bgPlayOnBtn = document.getElementById('bgPlayOnBtn');
       const bgPlayOffBtn = document.getElementById('bgPlayOffBtn');
-      const bgPlayWarning = document.getElementById('bgPlayWebSpeechWarning');
+      const bgPlayStatusBadge = document.getElementById('bgPlayStatusBadge');
+      const bgPlayWebSpeechWarning = document.getElementById('bgPlayWebSpeechWarning');
+      const isBgOn = Boolean(settings.backgroundPlay);
 
-      if (bgPlayBadge) {
-        if (settings.ttsEngine === 'webspeech') {
-          bgPlayBadge.textContent = '내장 TTS 미지원';
-          bgPlayBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
-        } else if (bgPlayOn) {
-          bgPlayBadge.textContent = '켜짐';
-          bgPlayBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
-        } else {
-          bgPlayBadge.textContent = '꺼짐';
-          bgPlayBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
-        }
-      }
       if (bgPlayOnBtn && bgPlayOffBtn) {
-        const activeBtnClass = 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors';
-        const inactiveBtnClass = 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-        bgPlayOnBtn.className = bgPlayOn ? activeBtnClass : inactiveBtnClass;
-        bgPlayOffBtn.className = !bgPlayOn ? activeBtnClass : inactiveBtnClass;
+        bgPlayOnBtn.className = isBgOn
+          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
+        bgPlayOffBtn.className = !isBgOn
+          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
       }
-      if (bgPlayWarning) {
-        bgPlayWarning.classList.toggle('hidden', settings.ttsEngine !== 'webspeech');
+
+      if (bgPlayStatusBadge) {
+        if (isBgOn) {
+          bgPlayStatusBadge.textContent = '켜짐';
+          bgPlayStatusBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
+        } else {
+          bgPlayStatusBadge.textContent = '꺼짐';
+          bgPlayStatusBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+        }
       }
 
-      document.querySelectorAll('.speed-btn').forEach(btn => {
-        const val = parseFloat(btn.getAttribute('data-speed'));
-        if (val === settings.speed) {
-          btn.className = 'speed-btn py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors';
-        } else {
-          btn.className = 'speed-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-        }
-      });
+      if (bgPlayWebSpeechWarning) {
+        bgPlayWebSpeechWarning.classList.toggle('hidden', settings.ttsEngine !== 'webspeech');
+      }
 
-      document.querySelectorAll('.fontsize-btn').forEach(btn => {
-        const val = btn.getAttribute('data-fontsize');
-        if (val === settings.fontSize) {
-          btn.className = 'fontsize-btn py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors';
-        } else {
-          btn.className = 'fontsize-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-        }
-      });
-
+      // Sync Screen Wake Lock slider & mode buttons
       const wakeMins = Number(settings.wakeLockMinutes ?? 60);
-      const wakeBadge = document.getElementById('wakeLockValueBadge');
       const wakeSlider = document.getElementById('wakeLockSlider');
+      const wakeBadge = document.getElementById('wakeLockValueBadge');
       const wakeOffBtn = document.getElementById('wakeLockOffBtn');
       const wakeTimerBtn = document.getElementById('wakeLockTimerBtn');
       const wakeInfBtn = document.getElementById('wakeLockInfBtn');
 
+      if (wakeSlider) wakeSlider.value = wakeMins;
       if (wakeBadge) {
         wakeBadge.textContent = formatWakeLockLabel(wakeMins);
-      }
-      if (wakeSlider) {
-        wakeSlider.value = String(wakeMins);
+        if (wakeMins <= 0) {
+          wakeBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+        } else {
+          wakeBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        }
       }
       if (wakeOffBtn && wakeTimerBtn && wakeInfBtn) {
-        const activeBtnClass = 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors';
-        const inactiveBtnClass = 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-        wakeOffBtn.className = wakeMins <= 0 ? activeBtnClass : inactiveBtnClass;
-        wakeTimerBtn.className = (wakeMins > 0 && wakeMins < 390) ? activeBtnClass : inactiveBtnClass;
-        wakeInfBtn.className = wakeMins >= 390 ? activeBtnClass : inactiveBtnClass;
+        const isOff = wakeMins <= 0;
+        const isInf = wakeMins >= 390;
+        const isTimer = !isOff && !isInf;
+        wakeOffBtn.className = isOff
+          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
+        wakeTimerBtn.className = isTimer
+          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
+        wakeInfBtn.className = isInf
+          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
       }
 
       const keyInput = document.getElementById('geminiApiKeyInput');
-      const statusBadge = document.getElementById('geminiKeyStatusBadge');
-      if (keyInput) {
-        keyInput.value = settings.geminiApiKey || '';
-      }
-      if (statusBadge) {
-        if ((settings.geminiApiKey || '').trim()) {
-          statusBadge.textContent = '사용자 키 연동됨';
-          statusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
-        } else {
-          statusBadge.textContent = '기본 연동';
-          statusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
-        }
-      }
+      if (keyInput) keyInput.value = settings.geminiApiKey || '';
+      updateGeminiKeyBadge();
+      updateTTSCacheBadge();
 
-      updateTTSCacheCountUI();
-    }
-
-    async function updateTTSCacheCountUI() {
-      const badge = document.getElementById('ttsCacheCountBadge');
-      if (!badge) return;
-      const count = await getCachedAudioCount();
-      badge.textContent = `저장됨 ${count}개`;
-    }
-
-    async function handleClearTTSCache() {
-      stopAllAudio();
-      ttsAudioCache.forEach(url => {
-        try { URL.revokeObjectURL(url); } catch (e) {}
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        const active = Number(btn.dataset.speed) === Number(settings.speed);
+        btn.className = active
+          ? 'speed-btn py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'speed-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
       });
-      ttsAudioCache.clear();
-      cachedAudioKeys.clear();
-      await clearTTSAudioCacheDB();
-      await updateTTSCacheCountUI();
-      renderSentences();
-      showToast('저장된 음성 캐시를 모두 비웠습니다.');
+
+      document.querySelectorAll('.fontsize-btn').forEach(btn => {
+        const active = btn.dataset.fontsize === settings.fontSize;
+        btn.className = active
+          ? 'fontsize-btn py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'fontsize-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
+      });
+    }
+
+    function updateGeminiKeyBadge() {
+      const badge = document.getElementById('geminiKeyStatusBadge');
+      if (!badge) return;
+      const hasUserKey = Boolean((settings.geminiApiKey || '').trim());
+      if (hasUserKey) {
+        badge.textContent = '사용자 키 연동됨';
+        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+      } else if (runtimeApiKey) {
+        badge.textContent = '기본 연동 활성';
+        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30';
+      } else {
+        badge.textContent = '키 미입력';
+        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30';
+      }
     }
 
     function toggleApiKeyVisibility() {
       const input = document.getElementById('geminiApiKeyInput');
       const btn = document.getElementById('toggleApiKeyBtn');
-      if (!input || !btn) return;
       if (input.type === 'password') {
         input.type = 'text';
         btn.textContent = '숨기기';
@@ -3540,149 +3385,97 @@
 
     function saveGeminiApiKey() {
       const input = document.getElementById('geminiApiKeyInput');
-      if (!input) return;
       settings.geminiApiKey = input.value.trim();
       saveSettings();
-      syncSettingsUI();
-      showToast(settings.geminiApiKey ? 'Gemini API 키가 저장되었습니다.' : '기본 연동 모드로 변경되었습니다.');
+      updateGeminiKeyBadge();
+      showToast(settings.geminiApiKey ? 'Gemini API 키가 저장되었습니다.' : '사용자 API 키가 초기화되었습니다.');
     }
 
     async function testGeminiConnection() {
       const input = document.getElementById('geminiApiKeyInput');
       const btn = document.getElementById('testGeminiBtn');
-      if (!btn) return;
+      const candidateKey = input.value.trim() || runtimeApiKey;
 
-      if (input) {
+      if (!candidateKey) {
+        showToast('테스트할 Gemini API 키를 먼저 입력해주세요.');
+        input.focus();
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '연결 확인 중...';
+
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${candidateKey}`;
+        const payload = {
+          contents: [{ parts: [{ text: 'Reply with OK' }] }],
+          generationConfig: { maxOutputTokens: 5 }
+        };
+        await fetchGeminiWithBackoff(url, payload);
         settings.geminiApiKey = input.value.trim();
         saveSettings();
-        syncSettingsUI();
-      }
-
-      const originalText = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = '확인 중...';
-
-      try {
-        await translateEnglishToKorean('Hello');
-        showToast('Gemini AI 연결에 성공했습니다!');
+        updateGeminiKeyBadge();
+        showToast('Gemini AI 연결 테스트에 성공했습니다!');
       } catch (err) {
-        showToast('연결에 실패했습니다. API 키를 확인해주세요.');
+        showToast('연결 실패: API 키 또는 네트워크 상태를 확인해주세요.');
       } finally {
         btn.disabled = false;
-        btn.textContent = originalText;
+        btn.textContent = '연결 테스트';
       }
     }
 
-    function exportData() {
-      try {
-        const dataStr = JSON.stringify(sentences, null, 2);
-        const blob = new Blob([dataStr], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        const dateStr = new Date().toISOString().slice(0, 10);
-        a.href = url;
-        a.download = `toeic-speaking-backup-${dateStr}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToast('백업 파일(JSON)을 내보냈습니다.');
-      } catch (e) {
-        showToast('내보내기에 실패했습니다.');
-      }
-    }
-
-    function importData(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const parsed = JSON.parse(e.target.result);
-          if (!Array.isArray(parsed)) throw new Error('Invalid format');
-          const valid = parsed.filter(item => item && typeof item.english === 'string');
-          if (valid.length === 0) throw new Error('No valid sentences');
-
-          sentences = valid.map((item, idx) => ({
-            id: item.id || `imp-${Date.now()}-${idx}`,
-            english: item.english.trim(),
-            korean: isValidKoreanTranslation(item.korean) ? item.korean.trim() : '',
-            category: EDIT_CATEGORIES.includes(item.category) ? item.category : '만능표현'
-          }));
-          saveSentences();
-          renderSentences();
-          closeSettingsModal();
-          showToast(`${sentences.length}개의 문장을 불러왔습니다.`);
-        } catch (err) {
-          showToast('올바른 백업 파일이 아닙니다.');
-        }
-      };
-      reader.readAsText(file);
-      event.target.value = '';
-    }
-
-    // =========================================================================
-    // 8. Toast Notification Helper
-    // =========================================================================
     let toastTimer = null;
-    function showToast(message) {
+    function showToast(msg) {
       const toast = document.getElementById('toast');
       const msgEl = document.getElementById('toastMessage');
-      msgEl.textContent = message;
+      msgEl.textContent = msg;
       toast.classList.remove('opacity-0');
       toast.classList.add('opacity-100');
 
-      if (toastTimer) clearTimeout(toastTimer);
+      clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         toast.classList.remove('opacity-100');
         toast.classList.add('opacity-0');
       }, 2400);
     }
 
-    // =========================================================================
-    // 9. App Bootstrap
-    // =========================================================================
-    function bootstrapApp() {
-      initAppStorage();
-      updateFullscreenUI();
-      initMediaSessionHandlers();
-
-      checkKokoroCacheStatus().then(() => {
-        syncSettingsUI();
-        renderSentences();
-      });
-
-      syncCachedAudioKeysFromDB().then(() => {
-        renderSentences();
-      });
-
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.getVoices();
-      }
-    }
-
-    window.addEventListener('DOMContentLoaded', bootstrapApp);
-
+    // Close modals when clicking outside backdrop
     ['sentenceModal', 'settingsModal', 'deleteModal', 'grammarModal'].forEach(modalId => {
-      const modalEl = document.getElementById(modalId);
-      if (modalEl) {
-        modalEl.addEventListener('click', (e) => {
-          if (e.target.id === modalId) {
-            modalEl.classList.add('hidden');
-          }
-        });
+      document.getElementById(modalId).addEventListener('click', (e) => {
+        if (e.target.id === modalId) {
+          document.getElementById(modalId).classList.add('hidden');
+        }
+      });
+    });
+
+    // Clicking outside the Continuous Playback popup card stops playback identically to the Stop button
+    document.getElementById('continuousPlayModal').addEventListener('click', (e) => {
+      if (e.target.id === 'continuousPlayModal') {
+        stopContinuousPlay(true);
       }
     });
 
-    const continuousModalEl = document.getElementById('continuousPlayModal');
-    if (continuousModalEl) {
-      continuousModalEl.addEventListener('click', (e) => {
-        if (e.target.id === 'continuousPlayModal') {
-          stopContinuousPlay(true);
-        }
-      });
+    // Preload Web Speech voices on supported devices
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
     }
+
+    // =========================================================================
+    // 10. Initialize App
+    // =========================================================================
+    function initApp() {
+      loadState();
+      initMediaSessionHandlers();
+      updateHeaderCount();
+      renderCategoryChips();
+      renderSentences();
+      syncSettingsUI();
+      updateFullscreenUI();
+      syncCachedAudioKeys();
+    }
+
+    initApp();
   </script>
 </body>
 </html>
