@@ -291,9 +291,9 @@
     </div>
   </div>
 
-  <!-- Settings & Backup Modal -->
-  <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
-    <div class="w-full max-w-md bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto safe-bottom">
+  <!-- Settings & Backup Modal (z-[60] so it overlays Continuous Play Modal when opened from Wake Lock badge) -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
+    <div id="settingsModalCard" class="w-full max-w-md bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto safe-bottom">
       <div class="flex items-center justify-between mb-5">
         <h2 class="text-base font-bold text-white">학습 및 음성 설정</h2>
         <button type="button" onclick="closeSettingsModal()" class="p-1.5 text-zinc-400 hover:text-white rounded-lg">
@@ -361,10 +361,10 @@
         </div>
 
         <!-- Screen Wake Lock (Prevent Screen Off During Continuous Play) -->
-        <div class="pt-3 border-t border-zinc-900">
+        <div id="wakeLockSettingsSection" class="pt-3 border-t border-zinc-900 rounded-xl transition-all duration-300">
           <div class="flex items-center justify-between mb-1.5">
             <label for="wakeLockSlider" class="text-xs font-medium text-zinc-300">연속재생 중 화면 꺼짐 방지</label>
-            <span id="wakeLockValueBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30">1시간</span>
+            <span id="wakeLockValueBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">1시간</span>
           </div>
           <p class="text-[11px] text-zinc-500 leading-relaxed mb-2.5">
             연속재생 중에 스마트폰 디스플레이가 자동으로 잠기지 않도록 유지합니다.
@@ -541,17 +541,20 @@
         </span>
       </div>
 
-      <!-- Set & Language Indicator -->
-      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-3">
-        <span id="cpSetBadge" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30">
-          1 / 3 세트
+      <!-- Set, Language, Wake Lock & Active Option Icons Row (Uniform 26px height) -->
+      <div class="flex flex-wrap items-center gap-1 sm:gap-1.5 mb-3">
+        <span id="cpSetBadge" class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30 shrink-0">
+          1 / 3
         </span>
-        <span id="cpLangBadge" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800">
-          미국 영어 재생 중
+        <span id="cpLangBadge" class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800 shrink-0">
+          🇺🇸 영어<span class="hidden sm:inline">&nbsp;읽는 중</span>
         </span>
-        <span id="cpWakeLockBadge" class="hidden px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+        <button id="cpWakeLockBadge" type="button" onclick="openWakeLockSettings()"
+          class="h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0"
+          title="클릭하여 화면 유지 시간 설정">
           화면유지 1시간
-        </span>
+        </button>
+        <div id="cpActiveOptionIcons" class="inline-flex items-center gap-1 sm:gap-1.5"></div>
       </div>
 
       <!-- Currently Playing Sentence Preview -->
@@ -643,7 +646,7 @@
   </div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200">
+  <div id="toast" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] opacity-0 transition-opacity duration-200">
     <div id="toastMessage" class="bg-zinc-900 border border-zinc-700 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-xl whitespace-nowrap">
       알림 메시지
     </div>
@@ -845,17 +848,32 @@
     function updateContinuousWakeLockBadge() {
       const badge = document.getElementById('cpWakeLockBadge');
       if (!badge) return;
-      const mins = Number(settings.wakeLockMinutes ?? 0);
-      if (wakeLockActiveFlag && mins > 0 && continuousState.active && !continuousState.paused) {
+      const mins = Number(settings.wakeLockMinutes ?? 60);
+      if (mins > 0) {
         badge.textContent = `화면유지 ${formatWakeLockLabel(mins)}`;
-        badge.classList.remove('hidden');
+        badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
       } else {
-        badge.classList.add('hidden');
+        badge.textContent = '화면유지 없음';
+        badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
       }
     }
 
+    function openWakeLockSettings() {
+      openSettingsModal();
+      setTimeout(() => {
+        const section = document.getElementById('wakeLockSettingsSection');
+        if (section) {
+          section.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          section.classList.add('ring-2', 'ring-emerald-400/60', 'bg-emerald-950/15', 'p-2.5', '-mx-2.5');
+          setTimeout(() => {
+            section.classList.remove('ring-2', 'ring-emerald-400/60', 'bg-emerald-950/15', 'p-2.5', '-mx-2.5');
+          }, 1600);
+        }
+      }, 60);
+    }
+
     async function acquireScreenWakeLock(resetTimer = true) {
-      const mins = Number(settings.wakeLockMinutes ?? 0);
+      const mins = Number(settings.wakeLockMinutes ?? 60);
       if (mins <= 0 || !continuousState.active || continuousState.paused) {
         await releaseScreenWakeLock(true);
         return;
@@ -885,6 +903,9 @@
         }, remainingMs);
       }
 
+      wakeLockActiveFlag = true;
+      updateContinuousWakeLockBadge();
+
       if ('wakeLock' in navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
         try {
           if (!wakeLockSentinel) {
@@ -893,16 +914,10 @@
               wakeLockSentinel = null;
             });
           }
-          wakeLockActiveFlag = true;
-          updateContinuousWakeLockBadge();
-          return;
         } catch (err) {
           wakeLockSentinel = null;
         }
       }
-
-      wakeLockActiveFlag = false;
-      updateContinuousWakeLockBadge();
     }
 
     async function releaseScreenWakeLock(clearExpiry = true) {
@@ -1598,6 +1613,60 @@
       return Boolean(trimmed && !trimmed.startsWith('(자동 번역 실패') && trimmed !== '번역 없음');
     }
 
+    function renderActiveOptionIcons() {
+      const container = document.getElementById('cpActiveOptionIcons');
+      if (!container) return;
+
+      const pills = [];
+      const pillClass = 'h-[26px] w-[26px] rounded-lg bg-zinc-900 border border-zinc-800 text-blue-300 inline-flex items-center justify-center shrink-0';
+
+      // 1. 한국어 함께 읽기 아이콘
+      if (settings.cpReadKorean) {
+        pills.push(`
+          <span class="${pillClass}" title="한국어 함께 읽기">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>
+            </svg>
+          </span>
+        `);
+      }
+
+      // 2. 셔플 (랜덤 순서) 아이콘
+      if (settings.cpShuffle) {
+        pills.push(`
+          <span class="${pillClass}" title="셔플 (랜덤 순서)">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/>
+            </svg>
+          </span>
+        `);
+      }
+
+      // 3. 전체 반복 재생 아이콘
+      if (settings.cpLoopAll) {
+        pills.push(`
+          <span class="${pillClass}" title="전체 반복 재생">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>
+            </svg>
+          </span>
+        `);
+      }
+
+      // 4. 한문장 반복 재생 아이콘
+      if (settings.cpRepeatOne) {
+        pills.push(`
+          <span class="${pillClass}" title="한문장 반복 재생">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/>
+            </svg>
+          </span>
+        `);
+      }
+
+      container.innerHTML = pills.join('');
+    }
+
     function updateContinuousModalUI() {
       const modal = document.getElementById('continuousPlayModal');
       if (!continuousState.active) {
@@ -1670,10 +1739,10 @@
       progressBadge.textContent = continuousState.loopCount > 1
         ? `${continuousState.index + 1} / ${continuousState.queue.length} (${continuousState.loopCount}회차)`
         : `${continuousState.index + 1} / ${continuousState.queue.length}`;
-      setBadge.textContent = settings.cpRepeatOne
-        ? `${continuousState.setNum} / ${continuousState.totalSets} 세트 · 한문장 반복`
-        : `${continuousState.setNum} / ${continuousState.totalSets} 세트`;
-      langBadge.textContent = continuousState.currentLang === 'en' ? '🇺🇸 미국 영어 읽는 중' : '🇰🇷 한국어 뜻 읽는 중';
+      setBadge.textContent = `${continuousState.setNum} / ${continuousState.totalSets}`;
+      langBadge.innerHTML = continuousState.currentLang === 'en'
+        ? '🇺🇸 <span class="hidden sm:inline">미국&nbsp;</span>영어<span class="hidden sm:inline">&nbsp;읽는 중</span>'
+        : '🇰🇷 한국어<span class="hidden sm:inline">&nbsp;뜻 읽는 중</span>';
 
       if (item) {
         engEl.textContent = item.english;
@@ -1681,6 +1750,7 @@
       }
 
       updateContinuousWakeLockBadge();
+      renderActiveOptionIcons();
     }
 
     function toggleContinuousOptionsSection() {
@@ -2707,6 +2777,7 @@
       }
       saveSettings();
       syncSettingsUI();
+      updateContinuousWakeLockBadge();
       if (continuousState.active && !continuousState.paused) {
         acquireScreenWakeLock(true);
       }
@@ -2717,6 +2788,7 @@
       settings.wakeLockMinutes = val;
       saveSettings();
       syncSettingsUI();
+      updateContinuousWakeLockBadge();
       if (continuousState.active && !continuousState.paused) {
         acquireScreenWakeLock(true);
       }
