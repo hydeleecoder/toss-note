@@ -13,7 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%231d4ed8'/><stop offset='100%25' stop-color='%2309090b'/></linearGradient></defs><rect width='64' height='64' rx='16' fill='url(%23bg)'/><rect x='15' y='12' width='34' height='40' rx='5' fill='%23ffffff' fill-opacity='0.14' stroke='%23ffffff' stroke-width='2.5'/><line x1='22' y1='23' x2='42' y2='23' stroke='%23ffffff' stroke-width='2.8' stroke-linecap='round'/><line x1='22' y1='31' x2='38' y2='31' stroke='%2393c5fd' stroke-width='2.8' stroke-linecap='round'/><line x1='22' y1='39' x2='33' y2='39' stroke='%2393c5fd' stroke-width='2.8' stroke-linecap='round'/><circle cx='46' cy='46' r='10' fill='%232563eb' stroke='%2309090b' stroke-width='2.5'/><path d='M46 41.5a2 2 0 0 0-2 2v3a2 2 0 0 0 4 0v-3a2 2 0 0 0-2-2zM42.5 46a3.5 3.5 0 0 0 7 0M46 49.5v2' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round'/></svg>" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%231d4ed8'/><stop offset='100%25' stop-color='%2309090b'/></linearGradient></defs><rect width='64' height='64' rx='16' fill='url(%23bg)'/><rect x='15' y='12' width='34' height='40' rx='5' fill='%23ffffff' fill-opacity='0.14' stroke='%23ffffff' stroke-width='2.5'/><line x1='22' y1='23' x2='42' y2='23' stroke='%23ffffff' stroke-width='2.8' stroke-linecap='round'/><line x1='22' y1='31' x2='38' y2='31' stroke='%2393c5fd' stroke-width='2.8' stroke-linecap='round'/><line x1='22' y1='39' x2='33' y2='39' stroke='%2393c5fd' stroke-width='2.8' stroke-linecap='round'/><circle cx='46' cy='46' r='10' fill='%232563eb' stroke='%2309090b' stroke-width='2.5'/><path d='M46 41.5a2 2 0 0 0-2 2v3a2 2 0 0 0 4 0v-3a2 2 0 0 0-2-2zM42.5 46a3.5 3.5 0 0 0 7 0M46 49.5v2' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round'/></svg>" />
 
-  <!-- Google Fonts: Inter & Noto Sans KR for crisp English + Korean readability -->
+  <!-- Google Fonts: Inter & Noto Sans KR -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -39,7 +39,7 @@
   </script>
 
   <style>
-    /* Base OLED Black styling & APK/WebView touch optimizations */
+    /* Base OLED Black styling & mobile touch optimizations */
     html, body {
       background-color: #000000;
       color: #ffffff;
@@ -316,21 +316,21 @@
         <!-- TTS Engine Selection -->
         <div>
           <label class="block text-xs font-medium text-zinc-400 mb-2">원어민 발음 엔진 (미국 영어)</label>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div class="grid grid-cols-3 gap-2">
             <button type="button" onclick="updateSetting('ttsEngine', 'gemini')" id="engineGeminiBtn"
-              class="p-3 rounded-xl border text-left transition-colors">
+              class="p-2.5 sm:p-3 rounded-xl border text-left transition-colors">
               <div class="text-xs font-semibold text-white">AI 원어민 음성</div>
-              <div class="text-[11px] text-zinc-400 mt-0.5">Gemini 고음질 · 한/영 지원</div>
+              <div class="text-[11px] text-zinc-400 mt-0.5 leading-snug">Gemini 고음질 · 한/영 지원</div>
             </button>
             <button type="button" onclick="updateSetting('ttsEngine', 'kokoro')" id="engineKokoroBtn"
-              class="p-3 rounded-xl border text-left transition-colors">
+              class="p-2.5 sm:p-3 rounded-xl border text-left transition-colors">
               <div class="text-xs font-semibold text-white">Kokoro 무료 AI</div>
-              <div class="text-[11px] text-zinc-400 mt-0.5">로컬 AI · 한국어 읽기 미지원</div>
+              <div class="text-[11px] text-zinc-400 mt-0.5 leading-snug">로컬 AI · 한국어 읽기 미지원</div>
             </button>
             <button type="button" onclick="updateSetting('ttsEngine', 'webspeech')" id="engineWebBtn"
-              class="p-3 rounded-xl border text-left transition-colors">
+              class="p-2.5 sm:p-3 rounded-xl border text-left transition-colors">
               <div class="text-xs font-semibold text-white">기기 내장 TTS</div>
-              <div class="text-[11px] text-zinc-400 mt-0.5">즉시 재생 · 백그라운드 불가</div>
+              <div class="text-[11px] text-zinc-400 mt-0.5 leading-snug">즉시 재생 · 백그라운드 불가</div>
             </button>
           </div>
         </div>
@@ -1145,7 +1145,6 @@
           }
         }
       } else if (document.visibilityState === 'hidden') {
-        // If backgroundPlay is disabled or built-in TTS is used, stop keep-alive on screen off
         if (!settings.backgroundPlay || settings.ttsEngine === 'webspeech') {
           stopBackgroundAudioKeepAlive(false);
         }
@@ -1256,12 +1255,6 @@
 
     function getCacheKey(text, engine, voice) {
       return `${engine}::${voice}::${text.trim()}`;
-    }
-
-    function getCurrentEngineVoice() {
-      if (settings.ttsEngine === 'kokoro') return settings.kokoroVoice || 'af_heart';
-      if (settings.ttsEngine === 'gemini') return settings.voice || 'Zephyr';
-      return 'default';
     }
 
     function isSentenceAudioCached(englishText) {
@@ -2356,36 +2349,48 @@
 
         try {
           if (lang === 'en') {
+            const isUncached = !isSentenceAudioCached(text);
+            const statusTitleEl = document.getElementById('cpStatusTitle');
             if (settings.ttsEngine === 'gemini') {
               try {
+                if (isUncached && statusTitleEl) statusTitleEl.textContent = '음성 다운로드 중...';
                 const blobUrl = await fetchGeminiTTSAudioUrl(text, stepAbort.signal);
+                updateContinuousModalUI();
                 await playAudioFromUrl(blobUrl, settings.speed, stepAbort.signal);
                 return;
               } catch (err) {
+                updateContinuousModalUI();
                 if (err.name === 'AbortError') throw err;
               }
             } else if (settings.ttsEngine === 'kokoro') {
               try {
+                if (isUncached && statusTitleEl) statusTitleEl.textContent = 'Kokoro 음성 생성 중...';
                 const blobUrl = await fetchKokoroTTSAudioUrl(text, stepAbort.signal);
+                updateContinuousModalUI();
                 await playAudioFromUrl(blobUrl, settings.speed, stepAbort.signal);
                 return;
               } catch (err) {
+                updateContinuousModalUI();
                 if (err.name === 'AbortError') throw err;
               }
             }
             await speakWithWebSpeech(text, 'en-US', settings.speed, stepAbort.signal);
             return;
           } else {
-            await speakWithWebSpeech(text, 'ko-KR', Math.min(1.15, Math.max(0.95, settings.speed)), stepAbort.signal);
+            await speakWithWebSpeech(text, 'ko-KR', 1.0, stepAbort.signal);
             return;
           }
         } catch (err) {
+          if (!continuousState.active || continuousState.runId !== runId) {
+            throw err;
+          }
           if (pausedThisStep || continuousState.paused) {
             continue;
           }
           if (err.name === 'AbortError') {
             throw err;
           }
+          // Non-fatal TTS error: proceed to next step gracefully
           return;
         } finally {
           continuousState.onPauseActiveSpeech = null;
@@ -2397,109 +2402,69 @@
     }
 
     async function runContinuousPlayLoop(runId) {
-      while (continuousState.active && continuousState.runId === runId) {
-        if (continuousState.index >= continuousState.queue.length) {
-          if (settings.cpLoopAll && continuousState.queue.length > 0) {
+      try {
+        while (continuousState.active && continuousState.runId === runId) {
+          const item = continuousState.queue[continuousState.index];
+          if (!item) break;
+
+          playingSentenceId = item.id;
+          renderSentences();
+
+          for (let s = continuousState.setNum; s <= continuousState.totalSets; s++) {
+            if (!continuousState.active || continuousState.runId !== runId) return;
+            continuousState.setNum = s;
+            continuousState.currentLang = 'en';
+            updateContinuousModalUI();
+
+            await speakContinuousStep(item.english, 'en', runId, item);
+            if (!continuousState.active || continuousState.runId !== runId) return;
+
+            const isKokoroMode = settings.ttsEngine === 'kokoro';
+            if (settings.cpReadKorean && !isKokoroMode && isValidKoreanTranslation(item.korean)) {
+              await sleepContinuous(350, runId);
+              if (!continuousState.active || continuousState.runId !== runId) return;
+              continuousState.currentLang = 'ko';
+              updateContinuousModalUI();
+              await speakContinuousStep(item.korean, 'ko', runId, item);
+              if (!continuousState.active || continuousState.runId !== runId) return;
+            }
+
+            if (s < continuousState.totalSets) {
+              await sleepContinuous(550, runId);
+            }
+          }
+
+          if (!continuousState.active || continuousState.runId !== runId) return;
+          await sleepContinuous(700, runId);
+
+          if (settings.cpRepeatOne) {
+            continuousState.setNum = 1;
+            continuousState.currentLang = 'en';
+            continue;
+          }
+
+          if (continuousState.index + 1 < continuousState.queue.length) {
+            continuousState.index += 1;
+            continuousState.setNum = 1;
+            continuousState.currentLang = 'en';
+          } else if (settings.cpLoopAll) {
             continuousState.loopCount += 1;
-            const baseList = getFilteredSentences();
-            const sourceList = baseList.length > 0 ? baseList : sentences;
-            continuousState.queue = buildContinuousQueue(sourceList);
+            if (settings.cpShuffle) {
+              const baseList = getFilteredSentences();
+              const sourceList = baseList.length > 0 ? baseList : sentences;
+              continuousState.queue = buildContinuousQueue(sourceList, null);
+            }
             continuousState.index = 0;
             continuousState.setNum = 1;
-            updateContinuousModalUI();
-            continue;
+            continuousState.currentLang = 'en';
           } else {
             stopContinuousPlay(false);
-            showToast('전체 문장 연속재생을 완료했습니다.');
+            showToast('전체 연속재생이 완료되었습니다.');
             return;
           }
         }
-
-        const item = continuousState.queue[continuousState.index];
-        playingSentenceId = item.id;
-        renderSentences();
-
-        let sentenceKorean = item.korean;
-        const isKokoroMode = settings.ttsEngine === 'kokoro';
-
-        if (settings.cpReadKorean && !isKokoroMode && !isValidKoreanTranslation(sentenceKorean)) {
-          try {
-            const autoKo = await translateEnglishToKorean(item.english);
-            if (isValidKoreanTranslation(autoKo)) {
-              sentenceKorean = autoKo;
-              item.korean = autoKo;
-              const origIdx = sentences.findIndex(s => s.id === item.id);
-              if (origIdx !== -1) {
-                sentences[origIdx].korean = autoKo;
-                saveSentences();
-              }
-            }
-          } catch (e) {
-            // Proceed with English if offline
-          }
-        }
-
-        if (!continuousState.active || continuousState.runId !== runId) return;
-
-        for (let set = continuousState.setNum; set <= continuousState.totalSets; set++) {
-          if (!continuousState.active || continuousState.runId !== runId) return;
-          continuousState.setNum = set;
-
-          // Step A: English Sentence
-          continuousState.currentLang = 'en';
-          updateContinuousModalUI();
-          try {
-            await speakContinuousStep(item.english, 'en', runId, item);
-          } catch (err) {
-            return;
-          }
-
-          if (!continuousState.active || continuousState.runId !== runId) return;
-
-          // Step B: Korean Translation (only if enabled & supported by current engine)
-          if (settings.cpReadKorean && !isKokoroMode && isValidKoreanTranslation(sentenceKorean)) {
-            try {
-              await sleepContinuous(350, runId);
-            } catch (err) {
-              return;
-            }
-
-            if (!continuousState.active || continuousState.runId !== runId) return;
-
-            continuousState.currentLang = 'ko';
-            updateContinuousModalUI();
-            try {
-              await speakContinuousStep(sentenceKorean, 'ko', runId, item);
-            } catch (err) {
-              return;
-            }
-
-            if (!continuousState.active || continuousState.runId !== runId) return;
-          }
-
-          if (set < continuousState.totalSets) {
-            try {
-              await sleepContinuous(650, runId);
-            } catch (err) {
-              return;
-            }
-          }
-        }
-
-        if (!continuousState.active || continuousState.runId !== runId) return;
-
-        try {
-          await sleepContinuous(850, runId);
-        } catch (err) {
-          return;
-        }
-
-        if (!continuousState.active || continuousState.runId !== runId) return;
-
-        if (!settings.cpRepeatOne) {
-          continuousState.index += 1;
-        }
-        continuousState.setNum = 1;
+      } catch (err) {
+        // Ignore abort/stop errors
       }
     }
 
@@ -2507,27 +2472,27 @@
       if (isReorderMode) {
         toggleReorderMode();
       }
-      const targetList = getFilteredSentences();
-      if (targetList.length === 0) {
-        showToast('연속재생할 문장이 없습니다.');
+
+      const filtered = getFilteredSentences();
+      const targetList = filtered.length > 0 ? filtered : sentences;
+      if (!targetList || targetList.length === 0) {
+        showToast('재생할 문장이 없습니다.');
         return;
       }
 
       stopCurrentAudio(false);
 
-      // Unlock shared audio element immediately on user gesture
+      // Unlock shared audio element on direct user tap
       try {
-        const sa = getSharedAudio();
-        sa.load();
+        const audio = getSharedAudio();
+        audio.load();
       } catch (e) {}
 
-      startBackgroundAudioKeepAlive();
-
-      const runId = Date.now();
+      const nextRunId = continuousState.runId + 1;
       continuousState.active = true;
       continuousState.paused = false;
-      continuousState.runId = runId;
-      continuousState.queue = buildContinuousQueue(targetList);
+      continuousState.runId = nextRunId;
+      continuousState.queue = buildContinuousQueue(targetList, null);
       continuousState.index = 0;
       continuousState.setNum = 1;
       continuousState.totalSets = 3;
@@ -2535,9 +2500,10 @@
       continuousState.currentLang = 'en';
       continuousState.resumeResolvers = [];
 
+      startBackgroundAudioKeepAlive();
       acquireScreenWakeLock(settings.wakeLockMinutes);
       updateContinuousModalUI();
-      runContinuousPlayLoop(runId);
+      runContinuousPlayLoop(nextRunId);
     }
 
     function togglePauseContinuousPlay() {
@@ -2545,31 +2511,17 @@
 
       if (!continuousState.paused) {
         continuousState.paused = true;
-        stopBackgroundAudioKeepAlive(false);
-        if (currentAudio && !currentAudio.paused) {
-          currentAudio.pause();
-          continuousState.onResumeActiveAudio = () => {
-            if (currentAudio && continuousState.active && !continuousState.paused) {
-              currentAudio.play().catch(() => {});
-            }
-          };
-        } else if (continuousState.onPauseActiveSpeech) {
+        if (continuousState.onPauseActiveSpeech) {
           continuousState.onPauseActiveSpeech();
         }
+        stopBackgroundAudioKeepAlive(false);
         releaseScreenWakeLock();
         updateContinuousModalUI();
       } else {
         continuousState.paused = false;
         startBackgroundAudioKeepAlive();
-        if (settings.wakeLockMinutes > 0) {
-          acquireScreenWakeLock(settings.wakeLockMinutes);
-        }
+        acquireScreenWakeLock(settings.wakeLockMinutes);
         updateContinuousModalUI();
-        if (continuousState.onResumeActiveAudio) {
-          const resumeAudioFn = continuousState.onResumeActiveAudio;
-          continuousState.onResumeActiveAudio = null;
-          resumeAudioFn();
-        }
         const resolvers = [...continuousState.resumeResolvers];
         continuousState.resumeResolvers = [];
         resolvers.forEach(fn => fn());
@@ -2579,50 +2531,37 @@
     function skipContinuousSentence(delta) {
       if (!continuousState.active || continuousState.queue.length === 0) return;
 
-      let nextIndex = continuousState.index + delta;
-      if (nextIndex < 0) nextIndex = continuousState.queue.length - 1;
-      if (nextIndex >= continuousState.queue.length) nextIndex = 0;
+      const len = continuousState.queue.length;
+      const nextIndex = (continuousState.index + delta + len) % len;
+      const nextRunId = continuousState.runId + 1;
 
       if (currentPlayAbort) {
         currentPlayAbort.abort();
         currentPlayAbort = null;
       }
-      if (currentAudio) {
-        currentAudio.pause();
-        currentAudio = null;
-      }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
-      continuousState.onResumeActiveAudio = null;
 
-      const newRunId = Date.now() + Math.floor(Math.random() * 1000);
-      continuousState.runId = newRunId;
-      continuousState.paused = false;
+      continuousState.runId = nextRunId;
       continuousState.index = nextIndex;
       continuousState.setNum = 1;
       continuousState.currentLang = 'en';
-
-      const resolvers = [...continuousState.resumeResolvers];
+      continuousState.paused = false;
       continuousState.resumeResolvers = [];
-      resolvers.forEach(fn => fn());
 
       startBackgroundAudioKeepAlive();
+      acquireScreenWakeLock(settings.wakeLockMinutes);
       updateContinuousModalUI();
-      runContinuousPlayLoop(newRunId);
+      runContinuousPlayLoop(nextRunId);
     }
 
-    function stopContinuousPlay(showStoppedToast = true) {
-      const wasActive = continuousState.active;
+    function stopContinuousPlay(showStopToast = false) {
       continuousState.active = false;
       continuousState.paused = false;
-      continuousState.runId = 0;
-      continuousState.onPauseActiveSpeech = null;
-      continuousState.onResumeActiveAudio = null;
-
-      const resolvers = [...continuousState.resumeResolvers];
+      continuousState.runId += 1;
       continuousState.resumeResolvers = [];
-      resolvers.forEach(fn => fn());
+      continuousState.onPauseActiveSpeech = null;
 
       if (currentPlayAbort) {
         currentPlayAbort.abort();
@@ -2630,35 +2569,45 @@
       }
       if (currentAudio) {
         currentAudio.pause();
-        currentAudio.currentTime = 0;
+        currentAudio.onended = null;
+        currentAudio.onerror = null;
         currentAudio = null;
       }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
 
+      playingSentenceId = null;
+      loadingSentenceId = null;
       stopBackgroundAudioKeepAlive(true);
       releaseScreenWakeLock();
       updateMediaSessionMetadata();
-
-      playingSentenceId = null;
-      loadingSentenceId = null;
       updateContinuousModalUI();
       renderSentences();
 
-      if (wasActive && showStoppedToast) {
+      if (showStopToast) {
         showToast('연속재생이 중단되었습니다.');
       }
     }
 
     // =========================================================================
-    // 5. Persistence (LocalStorage) & Data Backup
+    // 5. Storage & State Management (LocalStorage)
     // =========================================================================
-    function loadState() {
+    function loadAppState() {
       try {
         const savedSentences = localStorage.getItem(STORAGE_KEYS.SENTENCES);
-        sentences = savedSentences ? JSON.parse(savedSentences) : [...DEFAULT_SENTENCES];
-        if (!Array.isArray(sentences)) sentences = [...DEFAULT_SENTENCES];
+        if (savedSentences) {
+          const parsed = JSON.parse(savedSentences);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            sentences = parsed;
+          } else {
+            sentences = [...DEFAULT_SENTENCES];
+            saveSentences();
+          }
+        } else {
+          sentences = [...DEFAULT_SENTENCES];
+          saveSentences();
+        }
       } catch (e) {
         sentences = [...DEFAULT_SENTENCES];
       }
@@ -2674,128 +2623,88 @@
     }
 
     function saveSentences() {
-      localStorage.setItem(STORAGE_KEYS.SENTENCES, JSON.stringify(sentences));
-      updateHeaderCount();
+      try {
+        localStorage.setItem(STORAGE_KEYS.SENTENCES, JSON.stringify(sentences));
+      } catch (e) {
+        showToast('저장 공간이 부족하여 저장하지 못했습니다.');
+      }
     }
 
     function saveSettings() {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
-    }
-
-    function exportData() {
-      const payload = {
-        app: 'TOEIC_SPEAKING_NOTE',
-        exportedAt: new Date().toISOString(),
-        sentences,
-        settings
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `toeic_speaking_notes_${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('백업 파일(JSON)이 다운로드되었습니다.');
-    }
-
-    function importData(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const parsed = JSON.parse(e.target.result);
-          if (Array.isArray(parsed.sentences)) {
-            sentences = parsed.sentences;
-            saveSentences();
-            if (parsed.settings) {
-              settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
-              saveSettings();
-              syncSettingsUI();
-            }
-            renderSentences();
-            closeSettingsModal();
-            showToast(`${sentences.length}개의 문장을 성공적으로 불러왔습니다.`);
-          } else {
-            showToast('올바른 백업 파일 형식이 아닙니다.');
-          }
-        } catch (err) {
-          showToast('파일을 읽는 중 오류가 발생했습니다.');
-        }
-        event.target.value = '';
-      };
-      reader.readAsText(file);
+      try {
+        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+      } catch (e) {
+        // Ignore storage errors
+      }
     }
 
     // =========================================================================
-    // 6. UI Rendering & Interactions
+    // 6. UI Rendering (Categories & Sentence Cards)
     // =========================================================================
-    function updateHeaderCount() {
-      document.getElementById('sentenceCountText').textContent = `총 ${sentences.length}개의 문장`;
-    }
-
-    function renderCategoryChips() {
+    function renderCategoryFilters() {
       const bar = document.getElementById('categoryFilterBar');
+      if (!bar) return;
+
       bar.innerHTML = CATEGORIES.map(cat => {
         const isActive = activeCategory === cat;
+        const btnClass = isActive
+          ? 'bg-white text-black font-semibold border-white'
+          : 'bg-zinc-950 text-zinc-400 hover:text-white border-zinc-800 hover:border-zinc-700 font-medium';
         return `
-          <button type="button" onclick="selectCategory('${cat}')"
-            class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors touch-manipulation ${
-              isActive
-                ? 'bg-white text-black font-semibold'
-                : 'bg-zinc-950 text-zinc-400 border border-zinc-800/80 hover:text-white hover:border-zinc-700'
-            }">
+          <button type="button" onclick="selectCategoryFilter('${cat}')"
+            class="px-3.5 py-1.5 rounded-full text-xs border transition-colors whitespace-nowrap shrink-0 touch-manipulation ${btnClass}">
             ${cat}
           </button>
         `;
       }).join('');
     }
 
-    function selectCategory(cat) {
-      activeCategory = cat;
-      renderCategoryChips();
+    function selectCategoryFilter(category) {
+      activeCategory = category;
+      renderCategoryFilters();
       renderSentences();
     }
 
-    function handleSearch(value) {
-      searchQuery = value.trim().toLowerCase();
+    function handleSearch(val) {
+      searchQuery = (val || '').trim().toLowerCase();
       const clearBtn = document.getElementById('clearSearchBtn');
-      if (searchQuery.length > 0) {
-        clearBtn.classList.remove('hidden');
-        clearBtn.classList.add('flex');
-      } else {
-        clearBtn.classList.add('hidden');
-        clearBtn.classList.remove('flex');
+      if (clearBtn) {
+        if (searchQuery) {
+          clearBtn.classList.remove('hidden');
+          clearBtn.classList.add('flex');
+        } else {
+          clearBtn.classList.add('hidden');
+          clearBtn.classList.remove('flex');
+        }
       }
       renderSentences();
     }
 
     function clearSearch() {
       const input = document.getElementById('searchInput');
-      input.value = '';
+      if (input) input.value = '';
       handleSearch('');
-      input.focus();
-    }
-
-    function getFontSizeClass() {
-      if (settings.fontSize === 'sm') return 'text-[17px] leading-snug';
-      if (settings.fontSize === 'lg') return 'text-[22px] leading-snug';
-      return 'text-[19px] sm:text-[20px] leading-snug';
     }
 
     function escapeHtml(str) {
+      if (!str) return '';
       return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+        .replace(/'/g, '&#039;');
     }
 
     function renderSentences() {
       const listEl = document.getElementById('sentenceList');
       const emptyEl = document.getElementById('emptyState');
+      const countEl = document.getElementById('sentenceCountText');
+      if (!listEl || !emptyEl) return;
+
+      if (countEl) {
+        countEl.textContent = `총 ${sentences.length}개의 문장`;
+      }
 
       const filtered = getFilteredSentences();
 
@@ -2803,12 +2712,14 @@
         listEl.innerHTML = '';
         emptyEl.classList.remove('hidden');
         emptyEl.classList.add('flex');
+        const titleEl = document.getElementById('emptyStateTitle');
+        const descEl = document.getElementById('emptyStateDesc');
         if (searchQuery || activeCategory !== '전체') {
-          document.getElementById('emptyStateTitle').textContent = '검색 결과가 없습니다';
-          document.getElementById('emptyStateDesc').textContent = '다른 검색어나 카테고리를 선택해보세요.';
+          if (titleEl) titleEl.textContent = '검색 결과가 없습니다';
+          if (descEl) descEl.textContent = '다른 키워드나 카테고리를 선택해보세요.';
         } else {
-          document.getElementById('emptyStateTitle').textContent = '저장된 만능문장이 없습니다';
-          document.getElementById('emptyStateDesc').textContent = '우측 하단의 + 버튼을 눌러 문장을 추가해보세요.';
+          if (titleEl) titleEl.textContent = '저장된 만능문장이 없습니다';
+          if (descEl) descEl.textContent = '우측 하단의 + 버튼을 눌러 문장을 추가해보세요.';
         }
         return;
       }
@@ -2816,7 +2727,9 @@
       emptyEl.classList.add('hidden');
       emptyEl.classList.remove('flex');
 
-      const engFontClass = getFontSizeClass();
+      let engSizeClass = 'text-[17px]';
+      if (settings.fontSize === 'sm') engSizeClass = 'text-[15px]';
+      if (settings.fontSize === 'lg') engSizeClass = 'text-[19px] sm:text-xl';
 
       listEl.innerHTML = filtered.map((item) => {
         const isPlaying = playingSentenceId === item.id;
@@ -2825,20 +2738,33 @@
         const globalIndex = sentences.findIndex(s => s.id === item.id);
 
         let cacheStatusBadge = '';
-        if (isCached && settings.ttsEngine === 'kokoro') {
+        if (isLoading) {
+          if (settings.ttsEngine === 'kokoro') {
+            cacheStatusBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/30 animate-pulse">Kokoro 다운로드 중...</span>`;
+          } else {
+            cacheStatusBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30 animate-pulse">다운로드 중...</span>`;
+          }
+        } else if (isCached && settings.ttsEngine === 'kokoro') {
           cacheStatusBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/30" title="Kokoro AI 음성이 기기에 저장되어 있습니다">✓ Kokoro 다운로드됨</span>`;
         } else if (isCached && settings.ttsEngine === 'gemini') {
           cacheStatusBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/25" title="AI 원어민 음성이 기기에 저장되어 있습니다">✓ AI 저장됨</span>`;
         }
 
         let playButtonInner = '';
+        let playButtonClass = 'bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800 hover:text-white';
+
         if (isLoading) {
+          const spinnerColor = settings.ttsEngine === 'kokoro' ? 'text-yellow-400' : 'text-blue-400';
+          playButtonClass = settings.ttsEngine === 'kokoro'
+            ? 'bg-zinc-900 border border-yellow-500/60 text-yellow-400'
+            : 'bg-zinc-900 border border-blue-500/60 text-blue-400';
           playButtonInner = `
-            <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <svg class="animate-spin h-4 w-4 ${spinnerColor}" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>`;
         } else if (isPlaying) {
+          playButtonClass = 'bg-white text-black shadow-md shadow-white/20';
           playButtonInner = `
             <div class="flex items-end justify-center gap-0.5 h-3.5 w-4">
               <span class="w-1 h-full bg-black rounded-full eq-bar-1"></span>
@@ -2852,83 +2778,84 @@
             </svg>`;
         }
 
-        return `
-          <article
-            data-id="${item.id}"
-            draggable="${isReorderMode}"
-            ondragstart="handleDragStart(event, '${item.id}')"
-            ondragover="handleDragOver(event)"
-            ondragleave="handleDragLeave(event)"
-            ondrop="handleDrop(event, '${item.id}')"
-            class="group relative bg-card hover:bg-cardHover border ${isPlaying ? 'border-blue-500/60 bg-zinc-900/90' : 'border-zinc-800/80'} rounded-2xl p-4 sm:p-5 transition-all">
+        const cardBorderClass = (isPlaying || isLoading)
+          ? 'border-blue-500/60 bg-zinc-950'
+          : 'border-zinc-900 bg-card hover:bg-cardHover hover:border-zinc-800';
 
-            <!-- Top Meta Row: Category Tag + Cache Badge & Edit/Delete/Reorder Actions -->
-            <div class="flex items-center justify-between gap-2 mb-2.5">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-zinc-900 text-zinc-300 border border-zinc-800">
+        const topRightControls = isReorderMode
+          ? `
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="moveSentence('${item.id}', -1)" ${globalIndex === 0 ? 'disabled' : ''}
+                class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white disabled:opacity-30 touch-manipulation"
+                title="위로 이동">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m18 15-6-6-6 6"/>
+                </svg>
+              </button>
+              <button type="button" onclick="moveSentence('${item.id}', 1)" ${globalIndex === sentences.length - 1 ? 'disabled' : ''}
+                class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white disabled:opacity-30 touch-manipulation"
+                title="아래로 이동">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+              </button>
+            </div>
+          `
+          : `
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button type="button" onclick="openGrammarCheckForSentence('${item.id}')"
+                class="p-1.5 rounded-lg text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors touch-manipulation"
+                title="AI 문법검사">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+                </svg>
+              </button>
+              <button type="button" onclick="openSentenceModal('${item.id}')"
+                class="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800/80 transition-colors touch-manipulation"
+                title="수정">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                </svg>
+              </button>
+              <button type="button" onclick="openDeleteModal('${item.id}')"
+                class="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors touch-manipulation"
+                title="삭제">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                </svg>
+              </button>
+            </div>
+          `;
+
+        return `
+          <article data-id="${item.id}"
+            ${isReorderMode ? `draggable="true" ondragstart="handleDragStart(event, '${item.id}')" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, '${item.id}')" ondragend="handleDragEnd(event)"` : ''}
+            class="rounded-2xl border p-4 transition-colors ${cardBorderClass} ${isReorderMode ? 'cursor-grab active:cursor-grabbing' : ''}">
+            <!-- Card Header: Category + Cache Status + Actions -->
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800">
                   ${escapeHtml(item.category)}
                 </span>
                 ${cacheStatusBadge}
               </div>
-
-              ${isReorderMode ? `
-                <div class="flex items-center gap-1">
-                  <button type="button" onclick="moveSentence(${globalIndex}, -1)" ${globalIndex === 0 ? 'disabled' : ''}
-                    class="p-1.5 rounded-lg bg-zinc-900 text-zinc-300 hover:text-white disabled:opacity-30 touch-manipulation"
-                    aria-label="위로 이동">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
-                  </button>
-                  <button type="button" onclick="moveSentence(${globalIndex}, 1)" ${globalIndex === sentences.length - 1 ? 'disabled' : ''}
-                    class="p-1.5 rounded-lg bg-zinc-900 text-zinc-300 hover:text-white disabled:opacity-30 touch-manipulation"
-                    aria-label="아래로 이동">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                  </button>
-                </div>
-              ` : `
-                <div class="flex items-center gap-1 opacity-80 sm:opacity-60 group-hover:opacity-100 transition-opacity">
-                  <button type="button" onclick="openGrammarCheckForSentence('${item.id}')"
-                    class="p-1.5 rounded-lg text-zinc-400 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors touch-manipulation"
-                    aria-label="AI 문법검사" title="AI 문법검사">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-                    </svg>
-                  </button>
-                  <button type="button" onclick="openSentenceModal('${item.id}')"
-                    class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors touch-manipulation"
-                    aria-label="수정" title="수정">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
-                    </svg>
-                  </button>
-                  <button type="button" onclick="openDeleteModal('${item.id}')"
-                    class="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors touch-manipulation"
-                    aria-label="삭제" title="삭제">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
-                    </svg>
-                  </button>
-                </div>
-              `}
+              ${topRightControls}
             </div>
 
-            <!-- Main Content: English Primary + Korean Secondary + Play Button -->
-            <div class="flex items-start justify-between gap-3.5">
-              <div class="flex-1 min-w-0">
-                <p class="text-white font-bold tracking-[-0.01em] ${engFontClass} break-words">
+            <!-- Card Body: English & Korean + Play Button -->
+            <div class="flex items-center justify-between gap-3.5">
+              <div class="min-w-0 flex-1">
+                <p class="text-white font-bold leading-relaxed break-words ${engSizeClass}">
                   ${escapeHtml(item.english)}
                 </p>
-                <p class="text-zinc-400 text-[13px] sm:text-[14px] leading-normal mt-2 font-normal break-keep">
-                  ${escapeHtml(item.korean)}
+                <p class="text-zinc-400 text-[13px] leading-normal mt-1.5 break-keep">
+                  ${escapeHtml(item.korean || '(한글 번역 없음)')}
                 </p>
               </div>
 
               <!-- Native Audio Play Button -->
               <button type="button" onclick="playSingleSentence('${item.id}')"
-                class="shrink-0 w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90 touch-manipulation ${
-                  isPlaying
-                    ? 'bg-white text-black shadow-md shadow-white/20'
-                    : 'bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800 hover:text-white'
-                }"
+                class="shrink-0 w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90 touch-manipulation ${playButtonClass}"
                 aria-label="원어민 발음 듣기" title="원어민 발음 듣기">
                 ${playButtonInner}
               </button>
@@ -2939,7 +2866,7 @@
     }
 
     // =========================================================================
-    // 7. Reorder Mode (Button Move + Touch/Mouse Drag & Drop)
+    // 7. Reorder Mode & Drag-and-Drop
     // =========================================================================
     let draggedSentenceId = null;
 
@@ -2950,28 +2877,34 @@
       const banner = document.getElementById('reorderBanner');
 
       if (isReorderMode) {
-        if (activeCategory !== '전체' || searchQuery !== '') {
+        if (activeCategory !== '전체' || searchQuery) {
           activeCategory = '전체';
           clearSearch();
-          renderCategoryChips();
+          renderCategoryFilters();
         }
-        btn.classList.add('border-blue-500', 'text-blue-400', 'bg-blue-950/30');
-        label.textContent = '순서완료';
-        banner.classList.remove('hidden');
+        if (btn) {
+          btn.className = 'px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold border border-blue-500/50 bg-blue-600/20 text-blue-300 transition-colors flex items-center gap-1 sm:gap-1.5 touch-manipulation whitespace-nowrap';
+        }
+        if (label) label.textContent = '편집완료';
+        if (banner) banner.classList.remove('hidden');
       } else {
-        btn.classList.remove('border-blue-500', 'text-blue-400', 'bg-blue-950/30');
-        label.textContent = '순서편집';
-        banner.classList.add('hidden');
+        if (btn) {
+          btn.className = 'px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border border-zinc-800 bg-zinc-950 text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors flex items-center gap-1 sm:gap-1.5 touch-manipulation whitespace-nowrap';
+        }
+        if (label) label.textContent = '순서편집';
+        if (banner) banner.classList.add('hidden');
       }
       renderSentences();
     }
 
-    function moveSentence(index, direction) {
-      const targetIndex = index + direction;
-      if (targetIndex < 0 || targetIndex >= sentences.length) return;
-      const temp = sentences[index];
-      sentences[index] = sentences[targetIndex];
-      sentences[targetIndex] = temp;
+    function moveSentence(id, delta) {
+      const idx = sentences.findIndex(s => s.id === id);
+      if (idx === -1) return;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= sentences.length) return;
+
+      const [moved] = sentences.splice(idx, 1);
+      sentences.splice(targetIdx, 0, moved);
       saveSentences();
       renderSentences();
     }
@@ -2979,12 +2912,14 @@
     function handleDragStart(e, id) {
       draggedSentenceId = id;
       e.currentTarget.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', id);
+      }
     }
 
     function handleDragOver(e) {
       e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
       e.currentTarget.classList.add('drag-over');
     }
 
@@ -3001,27 +2936,33 @@
       const toIdx = sentences.findIndex(s => s.id === targetId);
       if (fromIdx === -1 || toIdx === -1) return;
 
-      const [movedItem] = sentences.splice(fromIdx, 1);
-      sentences.splice(toIdx, 0, movedItem);
-      draggedSentenceId = null;
+      const [moved] = sentences.splice(fromIdx, 1);
+      sentences.splice(toIdx, 0, moved);
       saveSentences();
       renderSentences();
     }
 
+    function handleDragEnd(e) {
+      e.currentTarget.classList.remove('dragging');
+      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+      draggedSentenceId = null;
+    }
+
     // =========================================================================
-    // 8. Add / Edit / Delete Sentence Modals & Auto-Translation
+    // 8. Add / Edit / Delete Sentence Modals
     // =========================================================================
     function renderModalCategoryChips() {
       const container = document.getElementById('modalCategoryChips');
+      if (!container) return;
+
       container.innerHTML = EDIT_CATEGORIES.map(cat => {
         const isSelected = selectedModalCategory === cat;
+        const cls = isSelected
+          ? 'bg-white text-black border-white font-semibold'
+          : 'bg-black text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-white font-medium';
         return `
           <button type="button" onclick="selectModalCategory('${cat}')"
-            class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              isSelected
-                ? 'bg-white text-black font-semibold'
-                : 'bg-black text-zinc-400 border border-zinc-800 hover:text-white'
-            }">
+            class="px-3 py-1.5 rounded-xl text-xs border transition-colors touch-manipulation ${cls}">
             ${cat}
           </button>
         `;
@@ -3035,30 +2976,35 @@
 
     function openSentenceModal(editId = null) {
       const modal = document.getElementById('sentenceModal');
-      const title = document.getElementById('modalTitle');
+      const titleEl = document.getElementById('modalTitle');
       const idInput = document.getElementById('editSentenceId');
       const engInput = document.getElementById('englishInput');
       const koInput = document.getElementById('koreanInput');
+      const saveBtnText = document.getElementById('saveBtnText');
 
       if (editId) {
-        const existing = sentences.find(s => s.id === editId);
-        if (!existing) return;
-        title.textContent = '만능문장 수정';
-        idInput.value = existing.id;
-        engInput.value = existing.english;
-        koInput.value = existing.korean;
-        selectedModalCategory = existing.category || '만능표현';
+        const target = sentences.find(s => s.id === editId);
+        if (!target) return;
+        titleEl.textContent = '만능문장 수정';
+        idInput.value = target.id;
+        engInput.value = target.english;
+        koInput.value = target.korean || '';
+        selectedModalCategory = EDIT_CATEGORIES.includes(target.category) ? target.category : '만능표현';
+        saveBtnText.textContent = '수정 완료';
       } else {
-        title.textContent = '만능문장 추가';
+        titleEl.textContent = '만능문장 추가';
         idInput.value = '';
         engInput.value = '';
         koInput.value = '';
-        selectedModalCategory = activeCategory !== '전체' ? activeCategory : '만능표현';
+        selectedModalCategory = (activeCategory !== '전체' && EDIT_CATEGORIES.includes(activeCategory))
+          ? activeCategory
+          : '만능표현';
+        saveBtnText.textContent = '저장하기';
       }
 
       renderModalCategoryChips();
       modal.classList.remove('hidden');
-      setTimeout(() => engInput.focus(), 80);
+      setTimeout(() => engInput.focus(), 50);
     }
 
     function closeSentenceModal() {
@@ -3067,8 +3013,10 @@
 
     function clearKoreanInput() {
       const koInput = document.getElementById('koreanInput');
-      koInput.value = '';
-      koInput.focus();
+      if (koInput) {
+        koInput.value = '';
+        koInput.focus();
+      }
     }
 
     async function handleManualAutoTranslate() {
@@ -3078,55 +3026,61 @@
       const english = engInput.value.trim();
 
       if (!english) {
-        showToast('영어 문장을 먼저 입력해주세요.');
+        showToast('번역할 영어 문장을 먼저 입력해주세요.');
         engInput.focus();
         return;
       }
 
+      const origHtml = btn.innerHTML;
       btn.disabled = true;
-      const originalHtml = btn.innerHTML;
-      btn.textContent = '번역 중...';
+      btn.innerHTML = '<span>번역 중...</span>';
 
       try {
         const translated = await translateEnglishToKorean(english);
         koInput.value = translated;
-        showToast('한글 자동번역이 완료되었습니다.');
+        showToast('한글 번역이 완료되었습니다.');
       } catch (err) {
-        showToast('번역 중 오류가 발생했습니다. 네트워크나 API 키를 확인해주세요.');
+        showToast('번역 중 오류가 발생했습니다. 다시 시도해주세요.');
       } finally {
         btn.disabled = false;
-        btn.innerHTML = originalHtml;
+        btn.innerHTML = origHtml;
       }
     }
 
     async function handleSaveSentence(event) {
       event.preventDefault();
-      const id = document.getElementById('editSentenceId').value;
-      const english = document.getElementById('englishInput').value.trim();
-      let korean = document.getElementById('koreanInput').value.trim();
-
-      if (!english) return;
-
+      const idInput = document.getElementById('editSentenceId');
+      const engInput = document.getElementById('englishInput');
+      const koInput = document.getElementById('koreanInput');
       const saveBtn = document.getElementById('saveSentenceBtn');
       const saveBtnText = document.getElementById('saveBtnText');
-      const spinner = document.getElementById('saveBtnSpinner');
+      const saveBtnSpinner = document.getElementById('saveBtnSpinner');
+
+      const english = engInput.value.replace(/\s+/g, ' ').trim();
+      let korean = koInput.value.trim();
+      if (!english) {
+        showToast('영어 문장을 입력해주세요.');
+        return;
+      }
 
       saveBtn.disabled = true;
-      spinner.classList.remove('hidden');
+      saveBtnSpinner.classList.remove('hidden');
+      if (!korean) {
+        saveBtnText.textContent = 'AI 자동번역 중...';
+      }
 
       try {
         if (!korean) {
-          saveBtnText.textContent = '자동 번역 및 저장 중...';
           try {
             korean = await translateEnglishToKorean(english);
           } catch (err) {
             korean = '(번역 없음)';
-            showToast('자동번역에 실패하여 영어 문장만 저장했습니다.');
           }
         }
 
-        if (id) {
-          const idx = sentences.findIndex(s => s.id === id);
+        const editId = idInput.value;
+        if (editId) {
+          const idx = sentences.findIndex(s => s.id === editId);
           if (idx !== -1) {
             sentences[idx] = {
               ...sentences[idx],
@@ -3138,7 +3092,7 @@
           showToast('문장이 수정되었습니다.');
         } else {
           const newSentence = {
-            id: 'ts-' + Date.now(),
+            id: 'ts-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             english,
             korean,
             category: selectedModalCategory
@@ -3152,8 +3106,8 @@
         closeSentenceModal();
       } finally {
         saveBtn.disabled = false;
-        saveBtnText.textContent = '저장하기';
-        spinner.classList.add('hidden');
+        saveBtnSpinner.classList.add('hidden');
+        saveBtnText.textContent = idInput.value ? '수정 완료' : '저장하기';
       }
     }
 
@@ -3169,7 +3123,7 @@
 
     function confirmDeleteSentence() {
       if (!pendingDeleteId) return;
-      if (playingSentenceId === pendingDeleteId) {
+      if (playingSentenceId === pendingDeleteId || loadingSentenceId === pendingDeleteId) {
         stopCurrentAudio(false);
       }
       sentences = sentences.filter(s => s.id !== pendingDeleteId);
@@ -3180,8 +3134,162 @@
     }
 
     // =========================================================================
-    // 9. Settings Modal & Toast Helper
+    // 9. Settings, API Key Management & JSON Backup/Restore
     // =========================================================================
+    function syncSettingsUI() {
+      const geminiBtn = document.getElementById('engineGeminiBtn');
+      const kokoroBtn = document.getElementById('engineKokoroBtn');
+      const webBtn = document.getElementById('engineWebBtn');
+      const aiVoiceSection = document.getElementById('aiVoiceSection');
+      const kokoroVoiceSection = document.getElementById('kokoroVoiceSection');
+
+      const activeCard = 'p-2.5 sm:p-3 rounded-xl border border-blue-500/60 bg-blue-600/15 text-left transition-colors';
+      const inactiveCard = 'p-2.5 sm:p-3 rounded-xl border border-zinc-800 bg-black text-left hover:border-zinc-700 transition-colors';
+
+      if (geminiBtn) geminiBtn.className = settings.ttsEngine === 'gemini' ? activeCard : inactiveCard;
+      if (kokoroBtn) {
+        kokoroBtn.className = settings.ttsEngine === 'kokoro'
+          ? 'p-2.5 sm:p-3 rounded-xl border border-yellow-500/60 bg-yellow-500/15 text-left transition-colors'
+          : inactiveCard;
+      }
+      if (webBtn) webBtn.className = settings.ttsEngine === 'webspeech' ? activeCard : inactiveCard;
+
+      if (aiVoiceSection) aiVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'gemini');
+      if (kokoroVoiceSection) kokoroVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'kokoro');
+
+      const voiceSelect = document.getElementById('voiceSelect');
+      if (voiceSelect) voiceSelect.value = settings.voice || 'Zephyr';
+
+      const kokoroVoiceSelect = document.getElementById('kokoroVoiceSelect');
+      if (kokoroVoiceSelect) kokoroVoiceSelect.value = settings.kokoroVoice || 'af_heart';
+
+      // Kokoro download badge inside Kokoro detail box
+      const kokoroBadge = document.getElementById('kokoroModelStatusBadge');
+      const preloadBtn = document.getElementById('preloadKokoroBtn');
+      const isKokoroReady = Boolean(kokoroTtsInstance || settings.kokoroDownloaded);
+      if (kokoroBadge) {
+        if (isKokoroReady) {
+          kokoroBadge.textContent = '✓ Kokoro 다운로드됨';
+          kokoroBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/35';
+        } else {
+          kokoroBadge.textContent = '미다운로드 (약 85MB)';
+          kokoroBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+        }
+      }
+      if (preloadBtn && isKokoroReady) {
+        preloadBtn.textContent = kokoroTtsInstance
+          ? '✓ Kokoro 모델 메모리 로드 완료'
+          : '✓ Kokoro 모델 다운로드 완료 (클릭 시 메모리에 미리 로드)';
+      }
+
+      // Speed buttons
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        const s = parseFloat(btn.getAttribute('data-speed'));
+        const isSel = Math.abs(s - Number(settings.speed)) < 0.01;
+        btn.className = isSel
+          ? 'speed-btn py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'speed-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-300 hover:border-zinc-700 text-xs font-medium transition-colors';
+      });
+
+      // Font size buttons
+      document.querySelectorAll('.fontsize-btn').forEach(btn => {
+        const fs = btn.getAttribute('data-fontsize');
+        const isSel = fs === settings.fontSize;
+        btn.className = isSel
+          ? 'fontsize-btn py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'fontsize-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-300 hover:border-zinc-700 text-xs font-medium transition-colors';
+      });
+
+      // Background playback UI
+      const bgOnBtn = document.getElementById('bgPlayOnBtn');
+      const bgOffBtn = document.getElementById('bgPlayOffBtn');
+      const bgBadge = document.getElementById('bgPlayStatusBadge');
+      const bgWarn = document.getElementById('bgPlayWebSpeechWarning');
+      const isBgOn = Boolean(settings.backgroundPlay);
+
+      if (bgBadge) {
+        if (isBgOn) {
+          bgBadge.textContent = '켜짐';
+          bgBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
+        } else {
+          bgBadge.textContent = '꺼짐';
+          bgBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+        }
+      }
+      if (bgOnBtn) {
+        bgOnBtn.className = isBgOn
+          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-300 hover:border-zinc-700 text-xs font-medium transition-colors';
+      }
+      if (bgOffBtn) {
+        bgOffBtn.className = !isBgOn
+          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
+          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-300 hover:border-zinc-700 text-xs font-medium transition-colors';
+      }
+      if (bgWarn) {
+        bgWarn.classList.toggle('hidden', settings.ttsEngine !== 'webspeech');
+      }
+
+      // Screen Wake Lock UI
+      const wakeMins = Number(settings.wakeLockMinutes ?? 60);
+      const wakeBadge = document.getElementById('wakeLockValueBadge');
+      const wakeSlider = document.getElementById('wakeLockSlider');
+      const wakeOffBtn = document.getElementById('wakeLockOffBtn');
+      const wakeTimerBtn = document.getElementById('wakeLockTimerBtn');
+      const wakeInfBtn = document.getElementById('wakeLockInfBtn');
+
+      if (wakeBadge) {
+        wakeBadge.textContent = formatWakeLockLabel(wakeMins);
+      }
+      if (wakeSlider) {
+        wakeSlider.value = String(wakeMins);
+      }
+      const wakeActiveBtn = 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors';
+      const wakeInactiveBtn = 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-300 hover:border-zinc-700 text-xs font-medium transition-colors';
+      if (wakeOffBtn) wakeOffBtn.className = wakeMins <= 0 ? wakeActiveBtn : wakeInactiveBtn;
+      if (wakeTimerBtn) wakeTimerBtn.className = (wakeMins > 0 && wakeMins < 390) ? wakeActiveBtn : wakeInactiveBtn;
+      if (wakeInfBtn) wakeInfBtn.className = wakeMins >= 390 ? wakeActiveBtn : wakeInactiveBtn;
+
+      // Gemini API Key UI
+      const keyInput = document.getElementById('geminiApiKeyInput');
+      const keyBadge = document.getElementById('geminiKeyStatusBadge');
+      if (keyInput && document.activeElement !== keyInput) {
+        keyInput.value = settings.geminiApiKey || '';
+      }
+      if (keyBadge) {
+        if ((settings.geminiApiKey || '').trim()) {
+          keyBadge.textContent = '사용자 키 연동됨';
+          keyBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        } else if (runtimeApiKey) {
+          keyBadge.textContent = '기본 연동';
+          keyBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+        } else {
+          keyBadge.textContent = '미설정';
+          keyBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        }
+      }
+
+      updateTTSCacheBadge();
+    }
+
+    function updateSetting(key, value) {
+      settings[key] = value;
+      if (key === 'ttsEngine' && value === 'kokoro' && settings.cpReadKorean) {
+        settings.cpReadKorean = false;
+      }
+      saveSettings();
+      syncSettingsUI();
+      renderSentences();
+      if (continuousState.active) {
+        updateContinuousModalUI();
+        if (settings.backgroundPlay && settings.ttsEngine !== 'webspeech' && !continuousState.paused) {
+          startBackgroundAudioKeepAlive();
+        } else {
+          stopBackgroundAudioKeepAlive(false);
+        }
+      }
+    }
+
     function openSettingsModal() {
       syncSettingsUI();
       document.getElementById('settingsModal').classList.remove('hidden');
@@ -3191,189 +3299,10 @@
       document.getElementById('settingsModal').classList.add('hidden');
     }
 
-    function updateSetting(key, value) {
-      settings[key] = value;
-
-      if (key === 'ttsEngine') {
-        if (value === 'kokoro') {
-          settings.cpReadKorean = false;
-        }
-        if (continuousState.active && !continuousState.paused) {
-          if (settings.backgroundPlay && value !== 'webspeech') {
-            startBackgroundAudioKeepAlive();
-          } else {
-            stopBackgroundAudioKeepAlive(false);
-          }
-        }
-        updateContinuousBackgroundBadge();
-        updateContinuousModalUI();
-        renderSentences();
-      } else if (key === 'voice' || key === 'kokoroVoice') {
-        renderSentences();
-      }
-
-      saveSettings();
-      syncSettingsUI();
-      if (key === 'fontSize') {
-        renderSentences();
-      }
-    }
-
-    function syncSettingsUI() {
-      const geminiBtn = document.getElementById('engineGeminiBtn');
-      const kokoroBtn = document.getElementById('engineKokoroBtn');
-      const webBtn = document.getElementById('engineWebBtn');
-      const aiVoiceSection = document.getElementById('aiVoiceSection');
-      const kokoroVoiceSection = document.getElementById('kokoroVoiceSection');
-
-      const activeEngineCls = 'p-3 rounded-xl border border-blue-500 bg-blue-950/25 text-left transition-colors';
-      const activeKokoroCls = 'p-3 rounded-xl border border-yellow-500/80 bg-yellow-950/20 text-left transition-colors';
-      const inactiveEngineCls = 'p-3 rounded-xl border border-zinc-800 bg-black text-left transition-colors hover:border-zinc-700';
-
-      if (geminiBtn && kokoroBtn && webBtn) {
-        geminiBtn.className = settings.ttsEngine === 'gemini' ? activeEngineCls : inactiveEngineCls;
-        kokoroBtn.className = settings.ttsEngine === 'kokoro' ? activeKokoroCls : inactiveEngineCls;
-        webBtn.className = settings.ttsEngine === 'webspeech' ? activeEngineCls : inactiveEngineCls;
-      }
-
-      if (aiVoiceSection) {
-        aiVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'gemini');
-      }
-      if (kokoroVoiceSection) {
-        kokoroVoiceSection.classList.toggle('hidden', settings.ttsEngine !== 'kokoro');
-      }
-
-      const isKokoroReady = Boolean(kokoroTtsInstance || settings.kokoroDownloaded);
-      const kokoroStatusBadge = document.getElementById('kokoroModelStatusBadge');
-      const preloadKokoroBtn = document.getElementById('preloadKokoroBtn');
-
-      if (kokoroStatusBadge) {
-        if (isKokoroReady) {
-          kokoroStatusBadge.textContent = '✓ Kokoro 다운로드됨';
-          kokoroStatusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 border border-yellow-500/40';
-        } else {
-          kokoroStatusBadge.textContent = '미다운로드 (약 85MB)';
-          kokoroStatusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
-        }
-      }
-
-      if (preloadKokoroBtn) {
-        if (isKokoroReady) {
-          preloadKokoroBtn.textContent = kokoroTtsInstance
-            ? '✓ Kokoro AI 메모리 로드 완료'
-            : '✓ Kokoro 모델 다운로드 완료 (클릭 시 메모리에 미리 로드)';
-        } else {
-          preloadKokoroBtn.textContent = 'Kokoro 모델 미리 다운로드 (최초 1회)';
-        }
-      }
-
-      const voiceSelect = document.getElementById('voiceSelect');
-      if (voiceSelect) voiceSelect.value = settings.voice || 'Zephyr';
-
-      const kokoroVoiceSelect = document.getElementById('kokoroVoiceSelect');
-      if (kokoroVoiceSelect) kokoroVoiceSelect.value = settings.kokoroVoice || 'af_heart';
-
-      // Background playback UI sync
-      const bgPlayOnBtn = document.getElementById('bgPlayOnBtn');
-      const bgPlayOffBtn = document.getElementById('bgPlayOffBtn');
-      const bgPlayStatusBadge = document.getElementById('bgPlayStatusBadge');
-      const bgPlayWebSpeechWarning = document.getElementById('bgPlayWebSpeechWarning');
-      const isBgOn = Boolean(settings.backgroundPlay);
-
-      if (bgPlayOnBtn && bgPlayOffBtn) {
-        bgPlayOnBtn.className = isBgOn
-          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
-          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-        bgPlayOffBtn.className = !isBgOn
-          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
-          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-      }
-
-      if (bgPlayStatusBadge) {
-        if (isBgOn) {
-          bgPlayStatusBadge.textContent = '켜짐';
-          bgPlayStatusBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
-        } else {
-          bgPlayStatusBadge.textContent = '꺼짐';
-          bgPlayStatusBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
-        }
-      }
-
-      if (bgPlayWebSpeechWarning) {
-        bgPlayWebSpeechWarning.classList.toggle('hidden', settings.ttsEngine !== 'webspeech');
-      }
-
-      // Sync Screen Wake Lock slider & mode buttons
-      const wakeMins = Number(settings.wakeLockMinutes ?? 60);
-      const wakeSlider = document.getElementById('wakeLockSlider');
-      const wakeBadge = document.getElementById('wakeLockValueBadge');
-      const wakeOffBtn = document.getElementById('wakeLockOffBtn');
-      const wakeTimerBtn = document.getElementById('wakeLockTimerBtn');
-      const wakeInfBtn = document.getElementById('wakeLockInfBtn');
-
-      if (wakeSlider) wakeSlider.value = wakeMins;
-      if (wakeBadge) {
-        wakeBadge.textContent = formatWakeLockLabel(wakeMins);
-        if (wakeMins <= 0) {
-          wakeBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
-        } else {
-          wakeBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-        }
-      }
-      if (wakeOffBtn && wakeTimerBtn && wakeInfBtn) {
-        const isOff = wakeMins <= 0;
-        const isInf = wakeMins >= 390;
-        const isTimer = !isOff && !isInf;
-        wakeOffBtn.className = isOff
-          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
-          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-        wakeTimerBtn.className = isTimer
-          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
-          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-        wakeInfBtn.className = isInf
-          ? 'py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
-          : 'py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-      }
-
-      const keyInput = document.getElementById('geminiApiKeyInput');
-      if (keyInput) keyInput.value = settings.geminiApiKey || '';
-      updateGeminiKeyBadge();
-      updateTTSCacheBadge();
-
-      document.querySelectorAll('.speed-btn').forEach(btn => {
-        const active = Number(btn.dataset.speed) === Number(settings.speed);
-        btn.className = active
-          ? 'speed-btn py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
-          : 'speed-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-      });
-
-      document.querySelectorAll('.fontsize-btn').forEach(btn => {
-        const active = btn.dataset.fontsize === settings.fontSize;
-        btn.className = active
-          ? 'fontsize-btn py-2 rounded-xl border border-white bg-white text-black text-xs font-semibold transition-colors'
-          : 'fontsize-btn py-2 rounded-xl border border-zinc-800 bg-black text-zinc-400 text-xs font-medium hover:text-white transition-colors';
-      });
-    }
-
-    function updateGeminiKeyBadge() {
-      const badge = document.getElementById('geminiKeyStatusBadge');
-      if (!badge) return;
-      const hasUserKey = Boolean((settings.geminiApiKey || '').trim());
-      if (hasUserKey) {
-        badge.textContent = '사용자 키 연동됨';
-        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
-      } else if (runtimeApiKey) {
-        badge.textContent = '기본 연동 활성';
-        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30';
-      } else {
-        badge.textContent = '키 미입력';
-        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30';
-      }
-    }
-
     function toggleApiKeyVisibility() {
       const input = document.getElementById('geminiApiKeyInput');
       const btn = document.getElementById('toggleApiKeyBtn');
+      if (!input || !btn) return;
       if (input.type === 'password') {
         input.type = 'text';
         btn.textContent = '숨기기';
@@ -3385,97 +3314,182 @@
 
     function saveGeminiApiKey() {
       const input = document.getElementById('geminiApiKeyInput');
+      if (!input) return;
       settings.geminiApiKey = input.value.trim();
       saveSettings();
-      updateGeminiKeyBadge();
-      showToast(settings.geminiApiKey ? 'Gemini API 키가 저장되었습니다.' : '사용자 API 키가 초기화되었습니다.');
+      syncSettingsUI();
+      showToast(settings.geminiApiKey ? 'Gemini API 키가 저장되었습니다.' : '사용자 API 키가 해제되었습니다.');
     }
 
     async function testGeminiConnection() {
       const input = document.getElementById('geminiApiKeyInput');
-      const btn = document.getElementById('testGeminiBtn');
-      const candidateKey = input.value.trim() || runtimeApiKey;
-
-      if (!candidateKey) {
+      if (input) {
+        settings.geminiApiKey = input.value.trim();
+        saveSettings();
+        syncSettingsUI();
+      }
+      const activeKey = getActiveGeminiApiKey();
+      if (!activeKey) {
         showToast('테스트할 Gemini API 키를 먼저 입력해주세요.');
-        input.focus();
         return;
       }
 
+      const btn = document.getElementById('testGeminiBtn');
+      const origText = btn.textContent;
       btn.disabled = true;
-      btn.textContent = '연결 확인 중...';
+      btn.textContent = '테스트 중...';
 
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${candidateKey}`;
-        const payload = {
-          contents: [{ parts: [{ text: 'Reply with OK' }] }],
-          generationConfig: { maxOutputTokens: 5 }
-        };
-        await fetchGeminiWithBackoff(url, payload);
-        settings.geminiApiKey = input.value.trim();
-        saveSettings();
-        updateGeminiKeyBadge();
-        showToast('Gemini AI 연결 테스트에 성공했습니다!');
+        const res = await translateEnglishToKorean('Hello, nice to meet you.');
+        if (isValidKoreanTranslation(res)) {
+          showToast('Gemini AI 연결 성공! 정상 작동합니다.');
+        } else {
+          showToast('응답을 받았으나 형식이 올바르지 않습니다.');
+        }
       } catch (err) {
         showToast('연결 실패: API 키 또는 네트워크 상태를 확인해주세요.');
       } finally {
         btn.disabled = false;
-        btn.textContent = '연결 테스트';
+        btn.textContent = origText;
       }
     }
 
-    let toastTimer = null;
+    function exportData() {
+      try {
+        const payload = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          sentences,
+          settings: { ...settings, geminiApiKey: '' }
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `toeic_speaking_notes_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('JSON 백업 파일이 다운로드되었습니다.');
+      } catch (err) {
+        showToast('내보내기 중 오류가 발생했습니다.');
+      }
+    }
+
+    function importData(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const importedList = Array.isArray(parsed) ? parsed : parsed.sentences;
+          if (!Array.isArray(importedList) || importedList.length === 0) {
+            showToast('유효한 문장 데이터가 없는 파일입니다.');
+            return;
+          }
+          sentences = importedList.map((item, idx) => ({
+            id: item.id || ('imp-' + Date.now() + '-' + idx),
+            english: String(item.english || '').trim(),
+            korean: String(item.korean || '').trim(),
+            category: EDIT_CATEGORIES.includes(item.category) ? item.category : '만능표현'
+          })).filter(item => item.english);
+
+          saveSentences();
+          renderSentences();
+          closeSettingsModal();
+          showToast(`${sentences.length}개의 문장을 성공적으로 불러왔습니다.`);
+        } catch (err) {
+          showToast('JSON 파일을 읽는 중 오류가 발생했습니다.');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // 10. Toast Helper & Modal Backdrop Click Handling
+    // =========================================================================
+    let toastTimeout = null;
     function showToast(msg) {
       const toast = document.getElementById('toast');
       const msgEl = document.getElementById('toastMessage');
+      if (!toast || !msgEl) return;
+
       msgEl.textContent = msg;
       toast.classList.remove('opacity-0');
       toast.classList.add('opacity-100');
 
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
         toast.classList.remove('opacity-100');
         toast.classList.add('opacity-0');
       }, 2400);
     }
 
-    // Close modals when clicking outside backdrop
-    ['sentenceModal', 'settingsModal', 'deleteModal', 'grammarModal'].forEach(modalId => {
-      document.getElementById(modalId).addEventListener('click', (e) => {
-        if (e.target.id === modalId) {
-          document.getElementById(modalId).classList.add('hidden');
-        }
-      });
-    });
-
-    // Clicking outside the Continuous Playback popup card stops playback identically to the Stop button
-    document.getElementById('continuousPlayModal').addEventListener('click', (e) => {
-      if (e.target.id === 'continuousPlayModal') {
-        stopContinuousPlay(true);
+    function bindModalBackdrops() {
+      const sentenceModal = document.getElementById('sentenceModal');
+      if (sentenceModal) {
+        sentenceModal.addEventListener('click', (e) => {
+          if (e.target === sentenceModal) closeSentenceModal();
+        });
       }
-    });
 
-    // Preload Web Speech voices on supported devices
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.getVoices();
-      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+      const settingsModal = document.getElementById('settingsModal');
+      if (settingsModal) {
+        settingsModal.addEventListener('click', (e) => {
+          if (e.target === settingsModal) closeSettingsModal();
+        });
+      }
+
+      const deleteModal = document.getElementById('deleteModal');
+      if (deleteModal) {
+        deleteModal.addEventListener('click', (e) => {
+          if (e.target === deleteModal) closeDeleteModal();
+        });
+      }
+
+      const grammarModal = document.getElementById('grammarModal');
+      if (grammarModal) {
+        grammarModal.addEventListener('click', (e) => {
+          if (e.target === grammarModal) closeGrammarModal();
+        });
+      }
+
+      // Clicking outside the Continuous Play modal card stops playback just like the Stop button
+      const cpModal = document.getElementById('continuousPlayModal');
+      if (cpModal) {
+        cpModal.addEventListener('click', (e) => {
+          if (e.target === cpModal) stopContinuousPlay(true);
+        });
+      }
     }
 
     // =========================================================================
-    // 10. Initialize App
+    // 11. App Bootstrap
     // =========================================================================
     function initApp() {
-      loadState();
-      initMediaSessionHandlers();
-      updateHeaderCount();
-      renderCategoryChips();
+      loadAppState();
+      renderCategoryFilters();
       renderSentences();
       syncSettingsUI();
       updateFullscreenUI();
+      bindModalBackdrops();
+      initMediaSessionHandlers();
       syncCachedAudioKeys();
+
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.getVoices();
+        window.speechSynthesis.onvoiceschanged = () => {
+          window.speechSynthesis.getVoices();
+        };
+      }
     }
 
-    initApp();
+    document.addEventListener('DOMContentLoaded', initApp);
   </script>
 </body>
 </html>
