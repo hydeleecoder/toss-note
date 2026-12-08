@@ -924,6 +924,16 @@
       } catch (e) {}
     }
 
+    function stopBackgroundAudioKeepAlive(resetTime = false) {
+      if (!keepAliveAudio) return;
+      try {
+        keepAliveAudio.pause();
+        if (resetTime) {
+          keepAliveAudio.currentTime = 0;
+        }
+      } catch (e) {}
+    }
+
     function initMediaSessionHandlers() {
       if (!('mediaSession' in navigator)) return;
       try {
