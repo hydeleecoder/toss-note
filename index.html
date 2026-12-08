@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>토익스피킹 만능문장 노트</title>
+  <title>토스 만능문장 노트</title>
 
   <!-- Favicon & Home Screen App Icon (Blue Note + Speaking Mic SVG) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%231d4ed8'/><stop offset='100%25' stop-color='%2309090b'/></linearGradient></defs><rect width='64' height='64' rx='16' fill='url(%23bg)'/><rect x='15' y='12' width='34' height='40' rx='5' fill='%23ffffff' fill-opacity='0.14' stroke='%23ffffff' stroke-width='2.5'/><line x1='22' y1='23' x2='42' y2='23' stroke='%23ffffff' stroke-width='2.8' stroke-linecap='round'/><line x1='22' y1='31' x2='38' y2='31' stroke='%2393c5fd' stroke-width='2.8' stroke-linecap='round'/><line x1='22' y1='39' x2='33' y2='39' stroke='%2393c5fd' stroke-width='2.8' stroke-linecap='round'/><circle cx='46' cy='46' r='10' fill='%232563eb' stroke='%2309090b' stroke-width='2.5'/><path d='M46 41.5a2 2 0 0 0-2 2v3a2 2 0 0 0 4 0v-3a2 2 0 0 0-2-2zM42.5 46a3.5 3.5 0 0 0 7 0M46 49.5v2' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round'/></svg>" />
@@ -59,9 +59,13 @@
       scrollbar-width: none;
     }
 
-    /* Safe area padding for mobile / APK status & navigation bars */
+    /* Safe area padding with extra clearance for punch-hole cameras in fullscreen */
     .safe-top {
-      padding-top: max(0.75rem, env(safe-area-inset-top));
+      padding-top: max(1.125rem, env(safe-area-inset-top));
+      transition: padding-top 0.2s ease;
+    }
+    html.fullscreen-active .safe-top {
+      padding-top: max(2.625rem, calc(env(safe-area-inset-top) + 1.75rem));
     }
     .safe-bottom {
       padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
@@ -93,18 +97,9 @@
     <div class="max-w-2xl mx-auto px-3.5 sm:px-4 pb-3">
       <!-- Title & Action Row -->
       <div class="flex items-center justify-between gap-1.5 sm:gap-2 mb-3">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-blue-400 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              <line x1="12" x2="12" y1="19" y2="22"/>
-            </svg>
-          </div>
-          <div class="min-w-0">
-            <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight truncate">토스 만능문장</h1>
-            <p class="text-[11px] text-zinc-500 font-medium truncate" id="sentenceCountText">총 0개의 문장</p>
-          </div>
+        <div class="min-w-0">
+          <h1 class="text-[15px] sm:text-base font-bold tracking-tight text-white leading-tight truncate">토스 만능문장 노트</h1>
+          <p class="text-[11px] text-zinc-500 font-medium truncate mt-0.5" id="sentenceCountText">총 0개의 문장</p>
         </div>
 
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
@@ -386,13 +381,6 @@
             <input id="wakeLockSlider" type="range" min="0" max="390" step="30" value="60"
               oninput="handleWakeLockSliderInput(this.value)"
               class="w-full accent-blue-500 cursor-pointer h-2 bg-zinc-800 rounded-lg" />
-            <div class="flex items-center justify-between text-[10px] text-zinc-500 mt-1.5 font-medium">
-              <span>없음</span>
-              <span>30분</span>
-              <span>3시간</span>
-              <span>6시간</span>
-              <span>무한</span>
-            </div>
           </div>
         </div>
 
@@ -805,9 +793,12 @@
     function updateFullscreenUI() {
       const btn = document.getElementById('fullscreenToggleBtn');
       const icon = document.getElementById('fullscreenIcon');
+      const active = isFullscreenActive();
+
+      document.documentElement.classList.toggle('fullscreen-active', active);
+
       if (!btn || !icon) return;
 
-      const active = isFullscreenActive();
       if (active) {
         btn.className = 'p-2 sm:p-2.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors touch-manipulation shrink-0';
         btn.title = '전체화면 끄기';
