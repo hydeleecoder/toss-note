@@ -540,14 +540,23 @@
   <div id="continuousPlayModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-4">
     <div class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-2xl max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain">
       <!-- Status Header -->
-      <div class="flex items-center justify-between mb-3 sm:mb-4">
-        <div class="flex items-center gap-2">
-          <span id="cpStatusDot" class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse"></span>
-          <span id="cpStatusTitle" class="text-sm font-bold text-white">연속재생 중입니다</span>
+      <div class="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="cpStatusDot" class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse shrink-0"></span>
+          <span id="cpStatusTitle" class="text-sm font-bold text-white truncate">연속재생 중입니다</span>
         </div>
-        <span id="cpProgressBadge" class="text-xs font-semibold text-zinc-400 bg-zinc-900 border border-zinc-800 px-2.5 py-1 rounded-full">
-          1 / 1
-        </span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="cpFullscreenToggleBtn" type="button" onclick="toggleFullscreen()"
+            class="p-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors touch-manipulation shrink-0"
+            aria-label="전체화면 켜기" title="전체화면 켜기">
+            <svg id="cpFullscreenIcon" xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+            </svg>
+          </button>
+          <span id="cpProgressBadge" class="text-xs font-semibold text-zinc-400 bg-zinc-900 border border-zinc-800 px-2.5 py-1 rounded-full">
+            1 / 1
+          </span>
+        </div>
       </div>
 
       <!-- Set, Language, Wake Lock & Active Option Icons Row (Uniform 26px height) -->
@@ -815,75 +824,84 @@
     function updateFullscreenUI() {
       const btn = document.getElementById('fullscreenToggleBtn');
       const icon = document.getElementById('fullscreenIcon');
+      const cpBtn = document.getElementById('cpFullscreenToggleBtn');
+      const cpIcon = document.getElementById('cpFullscreenIcon');
       const active = isFullscreenActive();
 
       document.documentElement.classList.toggle('fullscreen-active', active);
 
-      if (!btn || !icon) return;
+      const exitIconSvg = '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>';
+      const enterIconSvg = '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>';
 
-      if (active) {
-        btn.className = 'p-2 sm:p-2.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors touch-manipulation shrink-0';
-        btn.title = '전체화면 끄기';
-        btn.setAttribute('aria-label', '전체화면 끄기');
-        icon.innerHTML = '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>';
-      } else {
-        btn.className = 'p-2 sm:p-2.5 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors touch-manipulation shrink-0';
-        btn.title = '전체화면 켜기';
-        btn.setAttribute('aria-label', '전체화면 켜기');
-        icon.innerHTML = '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>';
+      if (btn && icon) {
+        if (active) {
+          btn.className = 'p-2 sm:p-2.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors touch-manipulation shrink-0';
+          btn.title = '전체화면 끄기';
+          btn.setAttribute('aria-label', '전체화면 끄기');
+          icon.innerHTML = exitIconSvg;
+        } else {
+          btn.className = 'p-2 sm:p-2.5 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors touch-manipulation shrink-0';
+          btn.title = '전체화면 켜기';
+          btn.setAttribute('aria-label', '전체화면 켜기');
+          icon.innerHTML = enterIconSvg;
+        }
+      }
+
+      if (cpBtn && cpIcon) {
+        if (active) {
+          cpBtn.className = 'p-1.5 rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-300 hover:text-white hover:bg-blue-600/30 transition-colors touch-manipulation shrink-0';
+          cpBtn.title = '전체화면 끄기';
+          cpBtn.setAttribute('aria-label', '전체화면 끄기');
+          cpIcon.innerHTML = exitIconSvg;
+        } else {
+          cpBtn.className = 'p-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors touch-manipulation shrink-0';
+          cpBtn.title = '전체화면 켜기';
+          cpBtn.setAttribute('aria-label', '전체화면 켜기');
+          cpIcon.innerHTML = enterIconSvg;
+        }
       }
     }
 
     document.addEventListener('fullscreenchange', updateFullscreenUI);
     document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
 
-    // Screen Wake Lock state (Android Chrome & iOS Safari/Chrome support)
+    // =========================================================================
+    // 1.6. Screen Wake Lock (Prevent Display Sleep During Continuous Play)
+    // =========================================================================
     let wakeLockSentinel = null;
-    let wakeLockExpiresAt = null;
     let wakeLockExpiryTimer = null;
+    let wakeLockExpiresAt = null;
     let wakeLockActiveFlag = false;
 
     function formatWakeLockLabel(minutes) {
-      const mins = Number(minutes) || 0;
+      const mins = Number(minutes ?? 0);
       if (mins <= 0) return '없음';
       if (mins >= 390) return '무한';
-      const hours = Math.floor(mins / 60);
-      const remMins = mins % 60;
-      if (hours > 0 && remMins > 0) return `${hours}시간 ${remMins}분`;
-      if (hours > 0) return `${hours}시간`;
-      return `${remMins}분`;
+      const hrs = Math.floor(mins / 60);
+      const rem = mins % 60;
+      if (hrs > 0 && rem > 0) return `${hrs}시간 ${rem}분`;
+      if (hrs > 0) return `${hrs}시간`;
+      return `${rem}분`;
     }
 
     function updateContinuousWakeLockBadge() {
       const badge = document.getElementById('cpWakeLockBadge');
       if (!badge) return;
-      const mins = Number(settings.wakeLockMinutes ?? 60);
-      if (mins > 0) {
-        badge.textContent = `화면유지 ${formatWakeLockLabel(mins)}`;
-        badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
+      const wakeMins = Number(settings.wakeLockMinutes ?? 60);
+      const labelText = formatWakeLockLabel(wakeMins);
+
+      if (wakeMins <= 0) {
+        badge.textContent = '화면유지 꺼짐';
+        badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-900 text-zinc-400 border border-zinc-800 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
       } else {
-        badge.textContent = '화면유지 없음';
-        badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
+        badge.textContent = `화면유지 ${labelText}`;
+        badge.className = 'h-[26px] inline-flex items-center px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-95 transition-all cursor-pointer touch-manipulation shrink-0';
       }
     }
 
-    function openWakeLockSettings() {
-      openSettingsModal();
-      setTimeout(() => {
-        const section = document.getElementById('wakeLockSettingsSection');
-        if (section) {
-          section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          section.classList.add('ring-2', 'ring-emerald-400/60', 'bg-emerald-950/15', 'p-2.5', '-mx-2.5');
-          setTimeout(() => {
-            section.classList.remove('ring-2', 'ring-emerald-400/60', 'bg-emerald-950/15', 'p-2.5', '-mx-2.5');
-          }, 1600);
-        }
-      }, 60);
-    }
-
     async function acquireScreenWakeLock(resetTimer = true) {
-      const mins = Number(settings.wakeLockMinutes ?? 60);
-      if (mins <= 0 || !continuousState.active || continuousState.paused) {
+      const wakeMins = Number(settings.wakeLockMinutes ?? 60);
+      if (wakeMins <= 0) {
         await releaseScreenWakeLock(true);
         return;
       }
@@ -893,40 +911,47 @@
         wakeLockExpiryTimer = null;
       }
 
-      if (mins >= 390) {
+      if (wakeMins >= 390) {
         wakeLockExpiresAt = null;
       } else {
         if (resetTimer || !wakeLockExpiresAt) {
-          wakeLockExpiresAt = Date.now() + mins * 60 * 1000;
+          wakeLockExpiresAt = Date.now() + wakeMins * 60 * 1000;
         }
         const remainingMs = wakeLockExpiresAt - Date.now();
         if (remainingMs <= 0) {
           await releaseScreenWakeLock(true);
           return;
         }
-        wakeLockExpiryTimer = setTimeout(async () => {
-          await releaseScreenWakeLock(true);
-          if (continuousState.active) {
-            showToast('설정한 화면 꺼짐 방지 시간이 종료되었습니다.');
-          }
+        wakeLockExpiryTimer = setTimeout(() => {
+          releaseScreenWakeLock(true);
+          showToast('설정한 화면 유지 시간이 종료되었습니다.');
         }, remainingMs);
       }
 
       wakeLockActiveFlag = true;
-      updateContinuousWakeLockBadge();
-
-      if ('wakeLock' in navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+      if ('wakeLock' in navigator && !wakeLockSentinel) {
         try {
-          if (!wakeLockSentinel) {
-            wakeLockSentinel = await navigator.wakeLock.request('screen');
-            wakeLockSentinel.addEventListener('release', () => {
-              wakeLockSentinel = null;
-            });
-          }
-        } catch (err) {
-          wakeLockSentinel = null;
-        }
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel.addEventListener('release', () => {
+            wakeLockSentinel = null;
+          });
+        } catch (e) {}
       }
+      updateContinuousWakeLockBadge();
+    }
+
+    function openWakeLockSettings() {
+      openSettingsModal();
+      setTimeout(() => {
+        const section = document.getElementById('wakeLockSettingsSection');
+        if (section) {
+          section.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          section.classList.add('ring-2', 'ring-emerald-500/50', 'bg-emerald-950/20', 'p-2.5');
+          setTimeout(() => {
+            section.classList.remove('ring-2', 'ring-emerald-500/50', 'bg-emerald-950/20', 'p-2.5');
+          }, 1600);
+        }
+      }, 80);
     }
 
     async function releaseScreenWakeLock(clearExpiry = true) {
@@ -1759,6 +1784,7 @@
 
       updateContinuousWakeLockBadge();
       renderActiveOptionIcons();
+      updateFullscreenUI();
     }
 
     function toggleContinuousOptionsSection() {
