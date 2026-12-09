@@ -2268,75 +2268,63 @@ Sentence: "${text}"`;
       if (!keepContinuous) {
         playingSentenceId = null;
         stopBackgroundAudioKeepAlive(true);
-    // Lockscreen-safe delay driven by Web Worker timer (immune to main-thread background throttling) + audio timeupdate
-    let bgTimerWorker = null;
-    function getBgTimerWorker() {
-      if (bgTimerWorker) return bgTimerWorker;
-      try {
-        const blob = new Blob([
-          'self.onmessage = function(e) { setTimeout(function() { self.postMessage(e.data); }, e.data.ms); };'
-        ], { type: 'application/javascript' });
-        bgTimerWorker = new Worker(URL.createObjectURL(blob));
-      } catch (e) {}
-      return bgTimerWorker;
+        if (continuousState.active) {
+          stopContinuousPlay(false);
+        }
+      }
+      renderSentences();
     }
 
-    function sleepContinuous(ms, runId) {
+    function playAudioFromUrl(blobUrl, playbackRate, abortSignal) {
       return new Promise((resolve, reject) => {
-        const startTime = performance.now();
-        let pausedDuration = 0;
-        let pauseStart = null;
-        let settled = false;
-        const reqId = Math.random();
-
-        const cleanup = () => {
-          if (settled) return;
-          settled = true;
-          clearInterval(timer);
-          if (keepAliveAudio) {
-            keepAliveAudio.removeEventListener('timeupdate', checkProgress);
-          }
-          if (bgTimerWorker) {
-            bgTimerWorker.removeEventListener('message', onWorkerMsg);
-          }
-        };
-
-        const checkProgress = () => {
-          if (settled) return;
-          if (!continuousState.active || continuousState.runId !== runId) {
-            cleanup();
-            reject(new DOMException('Stopped', 'AbortError'));
-            return;
-          }
-          if (continuousState.paused) {
-            if (pauseStart === null) pauseStart = performance.now();
-            return;
-          }
-          if (pauseStart !== null) {
-            pausedDuration += (performance.now() - pauseStart);
-            pauseStart = null;
-          }
-          const elapsed = performance.now() - startTime - pausedDuration;
-          if (elapsed >= ms) {
-            cleanup();
-            resolve();
-          }
-        };
-
-        const onWorkerMsg = (e) => {
-          if (e.data && e.data.reqId === reqId) {
-            checkProgress();
-          }
-        };
-
-        const timer = setInterval(checkProgress, 60);
-        if (keepAliveAudio) {
-          keepAliveAudio.addEventListener('timeupdate', checkProgress);
+        if (abortSignal && abortSignal.aborted) {
+          reject(new DOMException('Aborted', 'AbortError'));
+          return;
         }
-        const worker = getBgTimerWorker();
-        if (worker) {
-          worker.addEventListener('message', onWorkerMsg);
-          worker.postMessage({ reqId, ms });
+        if (continuousState.active) {
+          pauseBackgroundAudioKeepAlive();
+        }
+        const audio = getSharedAudio();
+        audio.pause();
+        audio.onended = null;
+        audio.onerror = null;
+        audio.src = blobUrl;
+        audio.playbackRate = playbackRate;
+        currentAudio = audio;
+
+        const finishPlayback = (fn, arg) => {
+          if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+          if (currentAudio === audio) currentAudio = null;
+          if (continuousState.active && !continuousState.paused) {
+            startBackgroundAudioKeepAlive();
+          }
+          fn(arg);
+        };
+
+        const onAbort = () => {
+          audio.pause();
+          audio.onended = null;
+          audio.onerror = null;
+          finishPlayback(reject, new DOMException('Aborted', 'AbortError'));
+        };
+
+        if (abortSignal) {
+          abortSignal.addEventListener('abort', onAbort, { once: true });
+        }
+
+        audio.onended = () => finishPlayback(resolve);
+        audio.onerror = () => finishPlayback(reject, new Error('Audio playback failed'));
+
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          playPromise.then(() => {
+            if (continuousState.active) {
+              initMediaSessionHandlers();
+              updateMediaSessionMetadata();
+            }
+          }).catch((err) => {
+            finishPlayback(reject, err);
+          });
         }
       });
     }
@@ -2522,13 +2510,26 @@ Sentence: "${text}"`;
       });
     }
 
-    // Lockscreen-safe delay driven by both audio timeupdate events and performance.now()
+    // Lockscreen-safe delay driven by Web Worker timer + audio timeupdate + performance.now()
+    let bgTimerWorker = null;
+    function getBgTimerWorker() {
+      if (bgTimerWorker) return bgTimerWorker;
+      try {
+        const blob = new Blob([
+          'self.onmessage = function(e) { setTimeout(function() { self.postMessage(e.data); }, e.data.ms); };'
+        ], { type: 'application/javascript' });
+        bgTimerWorker = new Worker(URL.createObjectURL(blob));
+      } catch (e) {}
+      return bgTimerWorker;
+    }
+
     function sleepContinuous(ms, runId) {
       return new Promise((resolve, reject) => {
         const startTime = performance.now();
         let pausedDuration = 0;
         let pauseStart = null;
         let settled = false;
+        const reqId = Math.random();
 
         const cleanup = () => {
           if (settled) return;
@@ -2536,6 +2537,9 @@ Sentence: "${text}"`;
           clearInterval(timer);
           if (keepAliveAudio) {
             keepAliveAudio.removeEventListener('timeupdate', checkProgress);
+          }
+          if (bgTimerWorker) {
+            bgTimerWorker.removeEventListener('message', onWorkerMsg);
           }
         };
 
@@ -2561,9 +2565,20 @@ Sentence: "${text}"`;
           }
         };
 
+        const onWorkerMsg = (e) => {
+          if (e.data && e.data.reqId === reqId) {
+            checkProgress();
+          }
+        };
+
         const timer = setInterval(checkProgress, 60);
         if (keepAliveAudio) {
           keepAliveAudio.addEventListener('timeupdate', checkProgress);
+        }
+        const worker = getBgTimerWorker();
+        if (worker) {
+          worker.addEventListener('message', onWorkerMsg);
+          worker.postMessage({ reqId, ms });
         }
       });
     }
