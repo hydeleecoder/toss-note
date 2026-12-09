@@ -1039,7 +1039,7 @@
       if (!settings.backgroundPlay || settings.ttsEngine === 'webspeech') return;
       try {
         const ka = getKeepAliveAudio();
-        ka.volume = 1.0;
+        ka.volume = 0.01;
         if (ka.paused) {
           const p = ka.play();
           if (p && typeof p.catch === 'function') {
@@ -1055,8 +1055,8 @@
     function pauseBackgroundAudioKeepAlive() {
       if (!keepAliveAudio) return;
       try {
-        // Keep session alive at zero volume during active speech so lockscreen never drops
-        keepAliveAudio.volume = 0;
+        // Keep session alive at minimal volume during active speech so lockscreen never drops
+        keepAliveAudio.volume = 0.005;
         if (keepAliveAudio.paused && settings.backgroundPlay && continuousState.active && !continuousState.paused) {
           keepAliveAudio.play().catch(() => {});
         }
@@ -1067,7 +1067,7 @@
       if (!keepAliveAudio) return;
       try {
         keepAliveAudio.pause();
-        keepAliveAudio.volume = 1.0;
+        keepAliveAudio.volume = 0.01;
         if (resetTime) {
           keepAliveAudio.currentTime = 0;
         }
@@ -2268,75 +2268,75 @@ Sentence: "${text}"`;
       if (!keepContinuous) {
         playingSentenceId = null;
         stopBackgroundAudioKeepAlive(true);
-        if (continuousState.active) {
-          stopContinuousPlay(false);
-        }
-      }
-      renderSentences();
+    // Lockscreen-safe delay driven by Web Worker timer (immune to main-thread background throttling) + audio timeupdate
+    let bgTimerWorker = null;
+    function getBgTimerWorker() {
+      if (bgTimerWorker) return bgTimerWorker;
+      try {
+        const blob = new Blob([
+          'self.onmessage = function(e) { setTimeout(function() { self.postMessage(e.data); }, e.data.ms); };'
+        ], { type: 'application/javascript' });
+        bgTimerWorker = new Worker(URL.createObjectURL(blob));
+      } catch (e) {}
+      return bgTimerWorker;
     }
 
-    function playAudioFromUrl(blobUrl, playbackRate, abortSignal) {
+    function sleepContinuous(ms, runId) {
       return new Promise((resolve, reject) => {
-        if (abortSignal && abortSignal.aborted) {
-          reject(new DOMException('Aborted', 'AbortError'));
-          return;
-        }
+        const startTime = performance.now();
+        let pausedDuration = 0;
+        let pauseStart = null;
+        let settled = false;
+        const reqId = Math.random();
 
-        // Mute keep-alive stream during speech so audio routing stays crisp & single-stream
-        if (continuousState.active) {
-          pauseBackgroundAudioKeepAlive();
-        }
-
-        const audio = getSharedAudio();
-        audio.pause();
-        audio.onended = null;
-        audio.onerror = null;
-        audio.src = blobUrl;
-        audio.playbackRate = playbackRate;
-        currentAudio = audio;
-
-        const onAbort = () => {
-          audio.pause();
-          audio.onended = null;
-          audio.onerror = null;
-          if (currentAudio === audio) currentAudio = null;
-          reject(new DOMException('Aborted', 'AbortError'));
-        };
-
-        if (abortSignal) {
-          abortSignal.addEventListener('abort', onAbort, { once: true });
-        }
-
-        audio.onended = () => {
-          if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
-          if (currentAudio === audio) currentAudio = null;
-          if (continuousState.active && !continuousState.paused) {
-            startBackgroundAudioKeepAlive();
+        const cleanup = () => {
+          if (settled) return;
+          settled = true;
+          clearInterval(timer);
+          if (keepAliveAudio) {
+            keepAliveAudio.removeEventListener('timeupdate', checkProgress);
           }
-          resolve();
-        };
-
-        audio.onerror = () => {
-          if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
-          if (currentAudio === audio) currentAudio = null;
-          if (continuousState.active && !continuousState.paused) {
-            startBackgroundAudioKeepAlive();
+          if (bgTimerWorker) {
+            bgTimerWorker.removeEventListener('message', onWorkerMsg);
           }
-          reject(new Error('Audio playback failed'));
         };
 
-        const playPromise = audio.play();
-        if (playPromise !== undefined) {
-          playPromise.then(() => {
-            if (continuousState.active) {
-              initMediaSessionHandlers();
-              updateMediaSessionMetadata();
-            }
-          }).catch((err) => {
-            if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
-            if (currentAudio === audio) currentAudio = null;
-            reject(err);
-          });
+        const checkProgress = () => {
+          if (settled) return;
+          if (!continuousState.active || continuousState.runId !== runId) {
+            cleanup();
+            reject(new DOMException('Stopped', 'AbortError'));
+            return;
+          }
+          if (continuousState.paused) {
+            if (pauseStart === null) pauseStart = performance.now();
+            return;
+          }
+          if (pauseStart !== null) {
+            pausedDuration += (performance.now() - pauseStart);
+            pauseStart = null;
+          }
+          const elapsed = performance.now() - startTime - pausedDuration;
+          if (elapsed >= ms) {
+            cleanup();
+            resolve();
+          }
+        };
+
+        const onWorkerMsg = (e) => {
+          if (e.data && e.data.reqId === reqId) {
+            checkProgress();
+          }
+        };
+
+        const timer = setInterval(checkProgress, 60);
+        if (keepAliveAudio) {
+          keepAliveAudio.addEventListener('timeupdate', checkProgress);
+        }
+        const worker = getBgTimerWorker();
+        if (worker) {
+          worker.addEventListener('message', onWorkerMsg);
+          worker.postMessage({ reqId, ms });
         }
       });
     }
@@ -2885,6 +2885,17 @@ Sentence: "${text}"`;
         while (continuousState.active && continuousState.runId === runId) {
           const item = continuousState.queue[continuousState.index];
           if (!item) break;
+
+          // Pre-warm next sentence audio in background while current sentence plays so lockscreen transitions have zero network/CPU stall
+          const nextIdx = (continuousState.index + 1) % continuousState.queue.length;
+          const nextItem = continuousState.queue[nextIdx];
+          if (nextItem && !isSentenceAudioCached(nextItem.english)) {
+            if (settings.ttsEngine === 'gemini') {
+              fetchGeminiTTSAudioUrl(nextItem.english, null).catch(() => {});
+            } else if (settings.ttsEngine === 'kokoro') {
+              fetchKokoroTTSAudioUrl(nextItem.english, null).catch(() => {});
+            }
+          }
 
           playingSentenceId = item.id;
           renderSentences();
