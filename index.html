@@ -1243,14 +1243,18 @@
       }, 60);
     }
 
-    // Permanent Audio Cache (Memory Map + IndexedDB)
+    // Permanent Audio Cache (Memory Map + IndexedDB using raw ArrayBuffer for 100% mobile browser compatibility)
     const TTS_DB_NAME = 'ts_note_tts_cache_db';
     const TTS_STORE_NAME = 'audio_blobs';
     const ttsAudioCache = new Map();
     const persistedCacheKeys = new Set();
 
+    function normalizeCacheSentence(text) {
+      return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
     function getCacheKey(text, engine = settings.ttsEngine, voice = null) {
-      const normalized = String(text || '').trim().toLowerCase();
+      const normalized = normalizeCacheSentence(text);
       if (!normalized) return '';
       if (engine === 'gemini') {
         const v = voice || settings.voice || 'Zephyr';
@@ -1264,9 +1268,9 @@
     }
 
     function isSentenceAudioCached(text) {
-      if (settings.ttsEngine !== 'gemini' && settings.ttsEngine !== 'kokoro') return false;
-      const key = getCacheKey(text, settings.ttsEngine);
-      return Boolean(key && (ttsAudioCache.has(key) || persistedCacheKeys.has(key)));
+      const key = getCacheKey(text);
+      if (!key) return false;
+      return ttsAudioCache.has(key) || persistedCacheKeys.has(key);
     }
 
     function openTTSCacheDB() {
@@ -1297,7 +1301,11 @@
           const req = store.get(cacheKey);
           req.onsuccess = () => {
             const record = req.result;
-            if (record && record.blob) {
+            if (record && record.buffer) {
+              persistedCacheKeys.add(cacheKey);
+              const blob = new Blob([record.buffer], { type: record.mimeType || 'audio/wav' });
+              resolve(URL.createObjectURL(blob));
+            } else if (record && record.blob) {
               persistedCacheKeys.add(cacheKey);
               resolve(URL.createObjectURL(record.blob));
             } else {
@@ -1311,29 +1319,37 @@
       }
     }
 
-    async function saveCachedAudioToDB(cacheKey, blob) {
-      if (!cacheKey || !blob) return;
-      persistedCacheKeys.add(cacheKey);
-      updateTTSCacheBadge();
+    async function saveCachedAudioToDB(cacheKey, arrayBuffer, mimeType = 'audio/wav') {
+      if (!cacheKey || !arrayBuffer) return;
       try {
         const db = await openTTSCacheDB();
-        await new Promise((resolve) => {
+        await new Promise((resolve, reject) => {
           const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
           const store = tx.objectStore(TTS_STORE_NAME);
-          store.put({ key: cacheKey, blob, createdAt: Date.now() });
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
+          store.put({
+            key: cacheKey,
+            buffer: arrayBuffer,
+            mimeType,
+            createdAt: Date.now()
+          });
+          tx.oncomplete = () => {
+            persistedCacheKeys.add(cacheKey);
+            updateTTSCacheBadge();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
         });
       } catch (e) {
-        // Ignore quota/private mode errors
+        // Keep in-memory cache even if persistent storage fails
+        updateTTSCacheBadge();
       }
     }
 
     function updateTTSCacheBadge() {
       const badge = document.getElementById('ttsCacheCountBadge');
       if (badge) {
-        const count = Math.max(persistedCacheKeys.size, ttsAudioCache.size);
-        badge.textContent = `저장됨 ${count}개`;
+        const allKeys = new Set([...persistedCacheKeys, ...ttsAudioCache.keys()]);
+        badge.textContent = `저장됨 ${allKeys.size}개`;
       }
     }
 
@@ -1380,7 +1396,7 @@
       showToast('저장된 음성 캐시가 모두 비워졌습니다.');
     }
 
-    // Audio Encoding Helpers (PCM16 & Float32 -> WAV Blob)
+    // Audio Encoding Helpers (PCM16 & Float32 -> WAV ArrayBuffer / Blob)
     function base64ToUint8Array(base64) {
       const binaryString = atob(base64);
       const len = binaryString.length;
@@ -1391,7 +1407,7 @@
       return bytes;
     }
 
-    function pcm16ToWavBlob(int16Array, sampleRate = 24000) {
+    function pcm16ToWavBuffer(int16Array, sampleRate = 24000) {
       const dataLength = int16Array.byteLength;
       const buffer = new ArrayBuffer(44 + dataLength);
       const view = new DataView(buffer);
@@ -1419,16 +1435,20 @@
       new Uint8Array(buffer, 44).set(
         new Uint8Array(int16Array.buffer, int16Array.byteOffset, int16Array.byteLength)
       );
-      return new Blob([buffer], { type: 'audio/wav' });
+      return buffer;
     }
 
-    function float32ToWavBlob(float32Array, sampleRate = 24000) {
+    function pcm16ToWavBlob(int16Array, sampleRate = 24000) {
+      return new Blob([pcm16ToWavBuffer(int16Array, sampleRate)], { type: 'audio/wav' });
+    }
+
+    function float32ToWavBuffer(float32Array, sampleRate = 24000) {
       const pcm16 = new Int16Array(float32Array.length);
       for (let i = 0; i < float32Array.length; i++) {
         const s = Math.max(-1, Math.min(1, float32Array[i]));
         pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
       }
-      return pcm16ToWavBlob(pcm16, sampleRate);
+      return pcm16ToWavBuffer(pcm16, sampleRate);
     }
 
     // =========================================================================
@@ -1514,14 +1534,15 @@
     async function fetchGeminiTTSAudioUrl(text, abortSignal) {
       const voice = settings.voice || 'Zephyr';
       const cacheKey = getCacheKey(text, 'gemini', voice);
-      if (ttsAudioCache.has(cacheKey)) {
+      if (cacheKey && ttsAudioCache.has(cacheKey)) {
         return ttsAudioCache.get(cacheKey);
       }
-
-      const persistedUrl = await loadCachedAudioFromDB(cacheKey);
-      if (persistedUrl) {
-        ttsAudioCache.set(cacheKey, persistedUrl);
-        return persistedUrl;
+      if (cacheKey) {
+        const persistedUrl = await loadCachedAudioFromDB(cacheKey);
+        if (persistedUrl) {
+          ttsAudioCache.set(cacheKey, persistedUrl);
+          return persistedUrl;
+        }
       }
 
       const apiKey = getActiveGeminiApiKey();
@@ -1566,17 +1587,20 @@
       const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
       const rawBytes = base64ToUint8Array(part.inlineData.data);
 
-      let wavBlob;
+      let wavBuffer;
       if (mimeType.includes('wav')) {
-        wavBlob = new Blob([rawBytes], { type: 'audio/wav' });
+        wavBuffer = rawBytes.buffer.slice(rawBytes.byteOffset, rawBytes.byteOffset + rawBytes.byteLength);
       } else {
         const int16 = new Int16Array(rawBytes.buffer, rawBytes.byteOffset, Math.floor(rawBytes.byteLength / 2));
-        wavBlob = pcm16ToWavBlob(int16, sampleRate);
+        wavBuffer = pcm16ToWavBuffer(int16, sampleRate);
       }
 
+      const wavBlob = new Blob([wavBuffer], { type: 'audio/wav' });
       const blobUrl = URL.createObjectURL(wavBlob);
-      ttsAudioCache.set(cacheKey, blobUrl);
-      saveCachedAudioToDB(cacheKey, wavBlob);
+      if (cacheKey) {
+        ttsAudioCache.set(cacheKey, blobUrl);
+        await saveCachedAudioToDB(cacheKey, wavBuffer, 'audio/wav');
+      }
       return blobUrl;
     }
 
@@ -1833,7 +1857,7 @@ Sentence: "${text}"`;
           '  writeStr(0, "RIFF");',
           '  view.setUint32(4, 36 + dataLength, true);',
           '  writeStr(8, "WAVE");',
-          '  writeStr(12, "fmt ");',
+          '  view.setUint32(12, "fmt ");',
           '  view.setUint32(16, 16, true);',
           '  view.setUint16(20, 1, true);',
           '  view.setUint16(22, 1, true);',
@@ -2039,25 +2063,26 @@ Sentence: "${text}"`;
     async function fetchKokoroTTSAudioUrl(text, signal) {
       const voiceId = settings.kokoroVoice || 'af_heart';
       const cacheKey = getCacheKey(text, 'kokoro', voiceId);
-      if (ttsAudioCache.has(cacheKey)) {
+      if (cacheKey && ttsAudioCache.has(cacheKey)) {
         return ttsAudioCache.get(cacheKey);
       }
-
-      const persistedUrl = await loadCachedAudioFromDB(cacheKey);
-      if (persistedUrl) {
-        ttsAudioCache.set(cacheKey, persistedUrl);
-        return persistedUrl;
+      if (cacheKey) {
+        const persistedUrl = await loadCachedAudioFromDB(cacheKey);
+        if (persistedUrl) {
+          ttsAudioCache.set(cacheKey, persistedUrl);
+          return persistedUrl;
+        }
       }
 
       if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
-      let wavBlob = null;
+      let wavBuffer = null;
       const worker = getKokoroWorker();
 
       if (worker) {
         try {
           const requestId = ++kokoroRequestSeq;
-          const wavBuffer = await new Promise((resolve, reject) => {
+          wavBuffer = await new Promise((resolve, reject) => {
             const onAbort = () => {
               kokoroPendingRequests.delete(requestId);
               reject(new DOMException('Aborted', 'AbortError'));
@@ -2077,31 +2102,34 @@ Sentence: "${text}"`;
             });
             worker.postMessage({ type: 'generate', requestId, text, voice: voiceId });
           });
-          wavBlob = new Blob([wavBuffer], { type: 'audio/wav' });
         } catch (err) {
           if (err.name === 'AbortError') throw err;
           if (!kokoroWorkerFailed) throw err;
         }
       }
 
-      if (!wavBlob) {
+      if (!wavBuffer) {
         const tts = await ensureKokoroMainThreadFallback();
         if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
         const rawAudio = await tts.generate(text, { voice: voiceId });
         if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
         if (rawAudio && typeof rawAudio.toBlob === 'function') {
-          wavBlob = await rawAudio.toBlob();
+          const tmpBlob = await rawAudio.toBlob();
+          wavBuffer = await tmpBlob.arrayBuffer();
         } else if (rawAudio && rawAudio.audio) {
-          wavBlob = float32ToWavBlob(rawAudio.audio, rawAudio.sampling_rate || 24000);
+          wavBuffer = float32ToWavBuffer(rawAudio.audio, rawAudio.sampling_rate || 24000);
         } else {
           throw new Error('Invalid Kokoro audio output');
         }
       }
 
+      const wavBlob = new Blob([wavBuffer], { type: 'audio/wav' });
       const blobUrl = URL.createObjectURL(wavBlob);
-      ttsAudioCache.set(cacheKey, blobUrl);
-      saveCachedAudioToDB(cacheKey, wavBlob);
+      if (cacheKey) {
+        ttsAudioCache.set(cacheKey, blobUrl);
+        await saveCachedAudioToDB(cacheKey, wavBuffer, 'audio/wav');
+      }
       return blobUrl;
     }
 
@@ -2311,7 +2339,7 @@ Sentence: "${text}"`;
       currentPlayAbort = abortController;
 
       playingSentenceId = id;
-      if (settings.ttsEngine === 'gemini' || settings.ttsEngine === 'kokoro') {
+      if ((settings.ttsEngine === 'gemini' || settings.ttsEngine === 'kokoro') && !isSentenceAudioCached(sentence.english)) {
         loadingSentenceId = id;
       }
       renderSentences();
