@@ -2998,6 +2998,14 @@ Sentence: "${text}"`;
         .replace(/'/g, '&#039;');
     }
 
+    function highlightSearchTerm(text, query) {
+      const escaped = escapeHtml(text);
+      if (!query) return escaped;
+      const escapedQuery = escapeHtml(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(${escapedQuery})`, 'gi');
+      return escaped.replace(regex, '<span class="text-red-400 font-extrabold">$1</span>');
+    }
+
     function renderSentences() {
       const listEl = document.getElementById('sentenceList');
       const emptyEl = document.getElementById('emptyState');
@@ -3148,10 +3156,10 @@ Sentence: "${text}"`;
             <div class="flex items-center justify-between gap-3.5">
               <div class="min-w-0 flex-1">
                 <p class="text-white font-bold leading-relaxed break-words ${engSizeClass}">
-                  ${escapeHtml(item.english)}
+                  ${highlightSearchTerm(item.english, searchQuery)}
                 </p>
                 <p class="text-zinc-400 text-[13px] leading-normal mt-1.5 break-keep">
-                  ${escapeHtml(item.korean || '(한글 번역 없음)')}
+                  ${highlightSearchTerm(item.korean || '(한글 번역 없음)', searchQuery)}
                 </p>
               </div>
 
