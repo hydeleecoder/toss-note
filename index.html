@@ -219,8 +219,8 @@
   </div>
 
   <!-- Add / Edit Sentence Modal -->
-  <div id="sentenceModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
-    <div class="w-full max-w-lg bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl safe-bottom">
+  <div id="sentenceModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
+    <div class="w-full max-w-lg bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[88vh] max-h-[88dvh] overflow-y-auto overscroll-contain">
       <div class="flex items-center justify-between mb-4">
         <h2 id="modalTitle" class="text-base font-bold text-white">만능문장 추가</h2>
         <button type="button" onclick="closeSentenceModal()" class="p-1.5 text-zinc-400 hover:text-white rounded-lg">
@@ -830,6 +830,7 @@
     let keepAliveAudio = null;
     let keepAliveUrl = null;
     let mediaSessionArtworkCache = null;
+
     // Kokoro AI local TTS state (Web Worker off-main-thread + fallback)
     let kokoroTtsInstance = null;
     let kokoroLoadingPromise = null;
@@ -1434,6 +1435,7 @@
     // 3. Gemini AI Services (Translation, Grammar Check & Native Voice TTS)
     // =========================================================================
     const GEMINI_TEXT_MODEL = 'gemini-2.5-flash';
+    const GEMINI_FALLBACK_TEXT_MODEL = 'gemini-2.0-flash';
     const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 
     function isValidKoreanTranslation(text) {
@@ -1442,35 +1444,71 @@
       return /[가-힣]/.test(cleaned);
     }
 
+    function extractCleanJson(rawText) {
+      const trimmed = String(rawText || '').trim();
+      const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      return fenced ? fenced[1].trim() : trimmed;
+    }
+
+    async function translateWithFreeFallback(englishText) {
+      // 1st Free Fallback: Google Translate public endpoint
+      try {
+        const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=${encodeURIComponent(englishText)}`;
+        const gRes = await fetch(gUrl);
+        if (gRes.ok) {
+          const gData = await gRes.json();
+          if (Array.isArray(gData) && Array.isArray(gData[0])) {
+            const joined = gData[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).join('').trim();
+            if (joined) return joined;
+          }
+        }
+      } catch (e) {}
+
+      // 2nd Free Fallback: MyMemory Translation API
+      const mUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(englishText)}&langpair=en|ko`;
+      const mRes = await fetch(mUrl);
+      if (!mRes.ok) {
+        throw new Error(`FREE_TRANSLATE_HTTP_${mRes.status}`);
+      }
+      const mData = await mRes.json();
+      const translated = String(mData?.responseData?.translatedText || '').trim();
+      if (!translated) {
+        throw new Error('EMPTY_FREE_TRANSLATION');
+      }
+      return translated;
+    }
+
     async function translateEnglishToKorean(englishText) {
       const apiKey = getActiveGeminiApiKey();
-      if (!apiKey) {
-        throw new Error('NO_API_KEY');
-      }
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const prompt = `Translate the following TOEIC Speaking English sentence into natural, polite Korean. Output ONLY the Korean translation without quotes or explanations.\n\nEnglish: ${englishText}`;
 
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2 }
-        })
-      });
+      if (apiKey) {
+        const modelsToTry = [GEMINI_TEXT_MODEL, GEMINI_FALLBACK_TEXT_MODEL];
+        for (const modelName of modelsToTry) {
+          try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.2 }
+              })
+            });
+            if (!res.ok) continue;
 
-      if (!res.ok) {
-        throw new Error(`HTTP_${res.status}`);
+            const data = await res.json();
+            const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const cleaned = candidateText.replace(/^["']|["']$/g, '').trim();
+            if (cleaned) return cleaned;
+          } catch (e) {
+            // Try next model or free fallback
+          }
+        }
       }
 
-      const data = await res.json();
-      const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const cleaned = candidateText.replace(/^["']|["']$/g, '').trim();
-      if (!cleaned) {
-        throw new Error('EMPTY_TRANSLATION');
-      }
-      return cleaned;
+      // Automatic free fallback when Gemini API key is absent (e.g. Kokoro free mode on GitHub Pages) or unavailable
+      return await translateWithFreeFallback(englishText);
     }
 
     async function fetchGeminiTTSAudioUrl(text, abortSignal) {
@@ -1565,12 +1603,57 @@
       runGrammarCheck(target.english);
     }
 
+    async function runFreeLanguageToolCheck(text) {
+      const params = new URLSearchParams();
+      params.append('text', text);
+      params.append('language', 'en-US');
+
+      const res = await fetch('https://api.languagetool.org/v2/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString()
+      });
+
+      if (!res.ok) {
+        throw new Error(`LT_HTTP_${res.status}`);
+      }
+
+      const data = await res.json();
+      const matches = Array.isArray(data.matches) ? data.matches : [];
+
+      if (matches.length === 0) {
+        return {
+          isNatural: true,
+          corrected: text,
+          feedback: '기본 문법 및 철자 검사 결과, 눈에 띄는 문법 오류가 발견되지 않았습니다. (무료 문법 엔진 기준)',
+          changes: []
+        };
+      }
+
+      // Apply suggested replacements from right to left so offsets stay valid
+      let corrected = text;
+      const sortedMatches = [...matches].sort((a, b) => b.offset - a.offset);
+      const changes = [];
+
+      for (const m of sortedMatches) {
+        const replacement = m.replacements && m.replacements[0] ? m.replacements[0].value : null;
+        if (replacement !== null) {
+          const origSnippet = corrected.slice(m.offset, m.offset + m.length);
+          corrected = corrected.slice(0, m.offset) + replacement + corrected.slice(m.offset + m.length);
+          changes.unshift(`"${origSnippet}" → "${replacement}" (${m.shortMessage || m.message})`);
+        }
+      }
+
+      return {
+        isNatural: false,
+        corrected: corrected.trim() || text,
+        feedback: `총 ${matches.length}개의 문법/표현 개선 사항이 감지되었습니다. 아래 교정 문장을 확인해 보세요. (무료 문법 엔진 기준)`,
+        changes
+      };
+    }
+
     async function runGrammarCheck(text) {
       const apiKey = getActiveGeminiApiKey();
-      if (!apiKey) {
-        showToast('설정에서 Gemini API 키를 먼저 연동해주세요.');
-        return;
-      }
 
       const modal = document.getElementById('grammarModal');
       const loadingEl = document.getElementById('grammarLoading');
@@ -1587,8 +1670,10 @@
       contentEl.classList.add('hidden');
 
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const prompt = `You are a TOEIC Speaking tutor for Korean learners. Check the grammar and naturalness of this English sentence and respond strictly in JSON with keys:
+        let parsed = null;
+
+        if (apiKey) {
+          const prompt = `You are a TOEIC Speaking tutor for Korean learners. Check the grammar and naturalness of this English sentence and respond strictly in JSON with keys:
 - "isNatural": boolean
 - "corrected": string (most natural, high-scoring TOEIC Speaking version)
 - "feedback": string (concise explanation in Korean)
@@ -1596,23 +1681,41 @@
 
 Sentence: "${text}"`;
 
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: 'application/json'
+          const modelsToTry = [GEMINI_TEXT_MODEL, GEMINI_FALLBACK_TEXT_MODEL];
+          for (const modelName of modelsToTry) {
+            try {
+              const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+              const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: prompt }] }],
+                  generationConfig: {
+                    temperature: 0.2,
+                    responseMimeType: 'application/json'
+                  }
+                })
+              });
+
+              if (!res.ok) continue;
+
+              const data = await res.json();
+              const rawJson = extractCleanJson(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+              const candidateParsed = JSON.parse(rawJson);
+              if (candidateParsed && typeof candidateParsed === 'object') {
+                parsed = candidateParsed;
+                break;
+              }
+            } catch (e) {
+              // Try fallback model or free grammar engine
             }
-          })
-        });
+          }
+        }
 
-        if (!res.ok) throw new Error(`HTTP_${res.status}`);
-
-        const data = await res.json();
-        const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-        const parsed = JSON.parse(rawJson);
+        // Fallback to free public grammar checker when API key is absent (Kokoro free mode) or Gemini call failed
+        if (!parsed) {
+          parsed = await runFreeLanguageToolCheck(text);
+        }
 
         latestGrammarCorrection = String(parsed.corrected || text).trim();
         origEl.textContent = text;
@@ -1643,7 +1746,7 @@ Sentence: "${text}"`;
         contentEl.classList.remove('hidden');
       } catch (err) {
         closeGrammarModal();
-        showToast('AI 문법검사 중 오류가 발생했습니다. 네트워크나 API 키를 확인해주세요.');
+        showToast('문법검사 중 오류가 발생했습니다. 네트워크 연결을 확인해주세요.');
       }
     }
 
