@@ -879,6 +879,9 @@
         if (apple) {
           apple.href = pngUrl;
         }
+        mediaSessionArtworkCache = [
+          { src: pngUrl, sizes: '192x192', type: 'image/png' }
+        ];
       } catch (e) {}
     }
 
@@ -1009,30 +1012,10 @@
     }
 
     function getMediaSessionArtwork() {
-      if (mediaSessionArtworkCache) return mediaSessionArtworkCache;
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 256;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const grad = ctx.createLinearGradient(0, 0, 256, 256);
-          grad.addColorStop(0, '#14172b');
-          grad.addColorStop(1, '#06070d');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, 256, 256);
-
-          ctx.strokeStyle = '#e2e8f0';
-          ctx.lineWidth = 8;
-          ctx.strokeRect(72, 48, 124, 160);
-
-          mediaSessionArtworkCache = [
-            { src: canvas.toDataURL('image/png'), sizes: '256x256', type: 'image/png' }
-          ];
-          return mediaSessionArtworkCache;
-        }
-      } catch (e) {}
-      return [];
+      if (!mediaSessionArtworkCache) {
+        generateHighResAppIcons();
+      }
+      return mediaSessionArtworkCache || [];
     }
 
     function startBackgroundAudioKeepAlive() {
