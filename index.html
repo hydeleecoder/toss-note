@@ -903,7 +903,7 @@
       SETTINGS: 'ts_note_settings_v1'
     };
 
-    const CATEGORIES = ['전체', '만능표현', 'Part 2', 'Part 3', 'Part 4', 'Part 5'];
+    const CATEGORIES = ['전체', '❤️', '만능표현', 'Part 2', 'Part 3', 'Part 4', 'Part 5'];
     const EDIT_CATEGORIES = ['만능표현', 'Part 2', 'Part 3', 'Part 4', 'Part 5'];
 
     // Default starter TOEIC Speaking versatile sentences
@@ -2474,13 +2474,25 @@ Sentence: "${text}"`;
     // =========================================================================
     function getFilteredSentences() {
       return sentences.filter(item => {
-        const matchesCategory = activeCategory === '전체' || item.category === activeCategory;
+        const matchesCategory = activeCategory === '전체'
+          ? true
+          : activeCategory === '❤️'
+            ? Boolean(item.liked)
+            : item.category === activeCategory;
         const matchesSearch = !searchQuery ||
           item.english.toLowerCase().includes(searchQuery) ||
           item.korean.toLowerCase().includes(searchQuery) ||
           item.category.toLowerCase().includes(searchQuery);
         return matchesCategory && matchesSearch;
       });
+    }
+
+    function toggleLikeSentence(id) {
+      const idx = sentences.findIndex(s => s.id === id);
+      if (idx === -1) return;
+      sentences[idx] = { ...sentences[idx], liked: !sentences[idx].liked };
+      saveSentences();
+      renderSentences();
     }
 
     function waitWhileContinuousPaused(runId) {
@@ -3221,7 +3233,10 @@ Sentence: "${text}"`;
         emptyEl.classList.add('flex');
         const titleEl = document.getElementById('emptyStateTitle');
         const descEl = document.getElementById('emptyStateDesc');
-        if (searchQuery || activeCategory !== '전체') {
+        if (activeCategory === '❤️' && !searchQuery) {
+          if (titleEl) titleEl.textContent = '좋아요한 문장이 없습니다';
+          if (descEl) descEl.textContent = '문장 카드 우측 상단의 🩶 버튼을 눌러 즐겨찾기해보세요.';
+        } else if (searchQuery || activeCategory !== '전체') {
           if (titleEl) titleEl.textContent = '검색 결과가 없습니다';
           if (descEl) descEl.textContent = '다른 키워드나 카테고리를 선택해보세요.';
         } else {
@@ -3310,6 +3325,11 @@ Sentence: "${text}"`;
           `
           : `
             <div class="flex items-center gap-0.5 shrink-0">
+              <button type="button" onclick="toggleLikeSentence('${item.id}')"
+                class="p-1.5 rounded-lg hover:bg-zinc-800/80 active:scale-90 transition-transform touch-manipulation text-sm leading-none"
+                title="${item.liked ? '좋아요 취소' : '좋아요'}">
+                ${item.liked ? '❤️' : '🩶'}
+              </button>
               <button type="button" onclick="openGrammarCheckForSentence('${item.id}')"
                 class="p-1.5 rounded-lg text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors touch-manipulation"
                 title="AI 문법검사">
