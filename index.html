@@ -783,104 +783,114 @@
 
   <script>
     // =========================================================================
-    // 0. High-Resolution Prism Crystal Icon Generator for Samsung Internet / Shortcuts
+    // 0. High-Resolution Prism Crystal Icon Generator for Samsung Internet / Now Bar
     // =========================================================================
+    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function renderPrismIconToDataUrl(size) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return '';
+
+      const s = size / 192;
+      ctx.save();
+      drawRoundedRectPath(ctx, 0, 0, size, size, 44 * s);
+      ctx.clip();
+
+      const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+      bgGrad.addColorStop(0, '#14172b');
+      bgGrad.addColorStop(1, '#06070d');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, size, size);
+
+      // Incoming light beam
+      const beamGrad = ctx.createLinearGradient(0, 74 * s, 68 * s, 94 * s);
+      beamGrad.addColorStop(0, 'rgba(255,255,255,0.2)');
+      beamGrad.addColorStop(1, 'rgba(255,255,255,0.95)');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 70 * s);
+      ctx.lineTo(68 * s, 92 * s);
+      ctx.lineTo(68 * s, 100 * s);
+      ctx.lineTo(0, 96 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dispersed rainbow prism inside crystal notebook
+      const prismGrad = ctx.createLinearGradient(68 * s, 70 * s, 152 * s, 134 * s);
+      prismGrad.addColorStop(0, 'rgba(192, 132, 252, 0.9)');
+      prismGrad.addColorStop(0.32, 'rgba(56, 189, 248, 0.9)');
+      prismGrad.addColorStop(0.66, 'rgba(52, 211, 153, 0.9)');
+      prismGrad.addColorStop(1, 'rgba(251, 191, 36, 0.9)');
+      ctx.fillStyle = prismGrad;
+      ctx.beginPath();
+      ctx.moveTo(68 * s, 92 * s);
+      ctx.lineTo(148 * s, 56 * s);
+      ctx.lineTo(154 * s, 136 * s);
+      ctx.lineTo(68 * s, 102 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crystal notebook cover
+      const glassGrad = ctx.createLinearGradient(56 * s, 36 * s, 154 * s, 156 * s);
+      glassGrad.addColorStop(0, 'rgba(255,255,255,0.36)');
+      glassGrad.addColorStop(1, 'rgba(147,197,253,0.10)');
+      ctx.fillStyle = glassGrad;
+      ctx.strokeStyle = 'rgba(241,245,249,0.88)';
+      ctx.lineWidth = 4 * s;
+      drawRoundedRectPath(ctx, 56 * s, 36 * s, 98 * s, 120 * s, 14 * s);
+      ctx.fill();
+      ctx.stroke();
+
+      // Metallic spiral rings
+      ctx.fillStyle = '#e2e8f0';
+      [54, 78, 102, 126].forEach((ry) => {
+        drawRoundedRectPath(ctx, 38 * s, ry * s, 24 * s, 8 * s, 4 * s);
+        ctx.fill();
+      });
+
+      // Refraction hotspot
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(68 * s, 96 * s, 6 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      return canvas.toDataURL('image/png');
+    }
+
     function generateHighResAppIcons() {
       try {
-        const size = 192;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
+        const png192 = renderPrismIconToDataUrl(192);
+        const png512 = renderPrismIconToDataUrl(512);
+        if (!png192) return;
 
-        // Rounded squircle background
-        const r = 44;
-        ctx.beginPath();
-        ctx.moveTo(r, 0);
-        ctx.lineTo(size - r, 0);
-        ctx.quadraticCurveTo(size, 0, size, r);
-        ctx.lineTo(size, size - r);
-        ctx.quadraticCurveTo(size, size, size - r, size);
-        ctx.lineTo(r, size);
-        ctx.quadraticCurveTo(0, size, 0, size - r);
-        ctx.lineTo(0, r);
-        ctx.quadraticCurveTo(0, 0, r, 0);
-        ctx.closePath();
-        ctx.clip();
-
-        const bgGrad = ctx.createLinearGradient(0, 0, size, size);
-        bgGrad.addColorStop(0, '#14172b');
-        bgGrad.addColorStop(1, '#06070d');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, size, size);
-
-        // Incoming light beam
-        const beamGrad = ctx.createLinearGradient(0, 74, 68, 94);
-        beamGrad.addColorStop(0, 'rgba(255,255,255,0.15)');
-        beamGrad.addColorStop(1, 'rgba(255,255,255,0.95)');
-        ctx.fillStyle = beamGrad;
-        ctx.beginPath();
-        ctx.moveTo(0, 70);
-        ctx.lineTo(68, 92);
-        ctx.lineTo(68, 100);
-        ctx.lineTo(0, 96);
-        ctx.closePath();
-        ctx.fill();
-
-        // Dispersed rainbow prism inside crystal notebook
-        const prismGrad = ctx.createLinearGradient(68, 70, 152, 134);
-        prismGrad.addColorStop(0, 'rgba(192, 132, 252, 0.85)');
-        prismGrad.addColorStop(0.32, 'rgba(56, 189, 248, 0.85)');
-        prismGrad.addColorStop(0.66, 'rgba(52, 211, 153, 0.85)');
-        prismGrad.addColorStop(1, 'rgba(251, 191, 36, 0.85)');
-        ctx.fillStyle = prismGrad;
-        ctx.beginPath();
-        ctx.moveTo(68, 92);
-        ctx.lineTo(148, 56);
-        ctx.lineTo(154, 136);
-        ctx.lineTo(68, 102);
-        ctx.closePath();
-        ctx.fill();
-
-        // Crystal notebook cover
-        const glassGrad = ctx.createLinearGradient(56, 36, 154, 156);
-        glassGrad.addColorStop(0, 'rgba(255,255,255,0.34)');
-        glassGrad.addColorStop(1, 'rgba(147,197,253,0.08)');
-        ctx.fillStyle = glassGrad;
-        ctx.strokeStyle = 'rgba(241,245,249,0.85)';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.roundRect(56, 36, 98, 120, 14);
-        ctx.fill();
-        ctx.stroke();
-
-        // Metallic spiral rings
-        ctx.fillStyle = '#e2e8f0';
-        [54, 78, 102, 126].forEach((ry) => {
-          ctx.beginPath();
-          ctx.roundRect(38, ry, 24, 8, 4);
-          ctx.fill();
-        });
-
-        // Refraction hotspot
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(68, 96, 6, 0, Math.PI * 2);
-        ctx.fill();
-
-        const pngUrl = canvas.toDataURL('image/png');
         const fav = document.getElementById('dynamicFavicon');
         const apple = document.getElementById('dynamicAppleIcon');
         if (fav) {
           fav.type = 'image/png';
-          fav.href = pngUrl;
+          fav.href = png192;
         }
         if (apple) {
-          apple.href = pngUrl;
+          apple.href = png192;
         }
         mediaSessionArtworkCache = [
-          { src: pngUrl, sizes: '192x192', type: 'image/png' }
+          { src: png192, sizes: '192x192', type: 'image/png' },
+          { src: png512 || png192, sizes: '512x512', type: 'image/png' }
         ];
       } catch (e) {}
     }
